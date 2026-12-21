@@ -1,6 +1,9 @@
-# MC Portfolio — data build, stage 1 (runs on GitHub's servers, free). Takes ~25 minutes.
+# MC Portfolio — data build, stage 1 (runs on GitHub's servers, free). Can take over an hour (Dec 17: 89 min).
 # Runs by itself every weekday night. To run it now: GitHub → Actions → "Data build" → Run workflow.
-# Writes data/fundamentals.json + data/scores.json (public SEC + market data, nothing personal) and reports/data-build.md.
+# Writes data/fundamentals.json (public SEC + market data, nothing personal) and reports/data-build.md.
+# Dec 21, 2026: Nasdaq stopped answering GitHub's servers → the Nasdaq parts are now optional: if Nasdaq doesn't answer, the price /
+# market-value / sector fields and the price history are KEPT from the previous file instead of the job hanging for hours.
+# The file is never overwritten with a worse one (fewer than 5,000 companies = keep the old file). MC Score step removed (feature removed Nov 2026).
 name: Data build
 on:
   workflow_dispatch:
@@ -731,7 +734,17 @@ jobs:
                       f"{len(gaps)} companies had gaps, {nfill} numbers filled; still missing revenue/profit/assets: {', '.join(still[:20]) or 'none'}{' …' if len(still) > 20 else ''}")
 
               st, nas = nasdaq_list()
-              verdict("Nasdaq stock list (price, market value, industry)", len(nas) > 5000, f"HTTP {st}, {len(nas)} stocks, with industry: {sum(1 for v in nas.values() if v['industry'])}")
+              nas_ok = len(nas) > 5000
+              prev = {}
+              try:
+                  with open("data/fundamentals.json") as f:
+                      prev = json.load(f)
+              except Exception:
+                  prev = {}
+              prev_c, prev_date = prev.get("companies") or {}, prev.get("asOf", "unknown date")
+              verdict("Nasdaq stock list (price, market value, industry)", nas_ok,
+                      f"HTTP {st}, {len(nas)} stocks, with industry: {sum(1 for v in nas.values() if v['industry'])}"
+                      + ("" if nas_ok else f" — Nasdaq not answering; price/market value/sector kept from the previous file ({prev_date})"))
 
               companies, matched = {}, 0
               for cik, c in frames.items():
@@ -741,34 +754,51 @@ jobs:
                       if t2 in nas:
                           row.update({k: nas[t2][k] for k in ("price", "mcap", "sector", "industry", "country")})
                           matched += 1
+                      elif not nas_ok and t2 in prev_c:
+                          row.update({k: prev_c[t2][k] for k in ("price", "mcap", "sector", "industry", "country") if k in prev_c[t2]})
+                          if row.get("price") is not None:
+                              matched += 1
                       companies[t2] = row
-              verdict("Companies with BOTH SEC financials and a live price", matched > 3000, f"{matched} tickers")
+              verdict("Companies with BOTH SEC financials and a live price", matched > 3000, f"{matched} tickers" + ("" if nas_ok else " (prices from the previous file)"))
 
-              prices, fails = {}, []
-              for t in market:
-                  s = price_summary(t)
-                  if s:
-                      prices[t] = s
-                  else:
-                      fails.append(t)
-                  time.sleep(0.6)
-              retry, fails = fails, []
-              for t in retry:                                                  # one slower second try for the ones that failed
-                  time.sleep(3)
-                  s = price_summary(t)
-                  if s:
-                      prices[t] = s
-                  else:
-                      fails.append(t)
-              verdict("1-year price history, S&P 500 + Nasdaq-100", len(prices) >= 0.95 * len(market),
-                      f"{len(prices)}/{len(market)}; missing: {', '.join(fails[:25]) or 'none'}{' …' if len(fails) > 25 else ''}")
+              prices, fails, gave_up = {}, [], False
+              if nas_ok:
+                  for i, t in enumerate(market):
+                      s = price_summary(t)
+                      if s:
+                          prices[t] = s
+                      else:
+                          fails.append(t)
+                      if i == 14 and not prices:                               # first 15 all failed → Nasdaq history is down, stop
+                          gave_up = True
+                          break
+                      time.sleep(0.6)
+                  if not gave_up:
+                      retry, fails = fails, []
+                      for t in retry:                                          # one slower second try for the ones that failed
+                          time.sleep(3)
+                          s = price_summary(t)
+                          if s:
+                              prices[t] = s
+                          else:
+                              fails.append(t)
+              if nas_ok and not gave_up:
+                  verdict("1-year price history, S&P 500 + Nasdaq-100", len(prices) >= 0.95 * len(market),
+                          f"{len(prices)}/{len(market)}; missing: {', '.join(fails[:25]) or 'none'}{' …' if len(fails) > 25 else ''}")
+              else:
+                  prices = prev.get("marketPrices") or {}
+                  verdict("1-year price history, S&P 500 + Nasdaq-100", False,
+                          f"Nasdaq not answering — skipped; kept {len(prices)} from the previous file ({prev_date})")
 
               os.makedirs("data", exist_ok=True)
-              payload = {"asOf": NOW().strftime("%Y-%m-%d"), "years": YEARS, "companies": companies, "marketPrices": prices}
-              with open("data/fundamentals.json", "w") as f:
-                  json.dump(payload, f, separators=(",", ":"))
-              size = os.path.getsize("data/fundamentals.json") / 1e6
-              verdict("Data file written", size > 0.5, f"data/fundamentals.json, {size:.1f} MB")
+              if len(companies) < 5000:                                        # never replace a good file with a worse one
+                  verdict("Data file written", False, f"only {len(companies)} companies — kept the previous file ({prev_date})")
+              else:
+                  payload = {"asOf": NOW().strftime("%Y-%m-%d"), "years": YEARS, "companies": companies, "marketPrices": prices}
+                  with open("data/fundamentals.json", "w") as f:
+                      json.dump(payload, f, separators=(",", ":"))
+                  size = os.path.getsize("data/fundamentals.json") / 1e6
+                  verdict("Data file written", size > 0.5, f"data/fundamentals.json, {size:.1f} MB, {len(companies)} companies")
               say("")
               say(f"**{sum(RESULTS.values())} of {len(RESULTS)} steps passed.** Took {(time.time() - t0) / 60:.0f} min.")
               os.makedirs("reports", exist_ok=True)
@@ -779,215 +809,6 @@ jobs:
           if __name__ == "__main__":
               main()
           PYEOF
-          cat > /tmp/score_v1.py <<'PYEOF'
-          """MC stock score v1 — computed from data/fundamentals.json (public SEC + market data).
-
-          4 equal parts, each a percentile 0–100 vs similar companies (50% same size group × sector, 50% whole market):
-            Momentum  — 12-month return skipping the last month, divided by volatility (needs price history)
-            Quality   — gross profit / assets, return on equity, low debt, few new shares, cash backing earnings
-            Value     — earnings yield, free-cash-flow yield, operating income / enterprise value (book/price for financials)
-            Low risk  — lower 1-year volatility
-          Score = average of the available parts / 10. Labels: Strong ≥ 8 · Good stock — hold ≥ 6.5 · Average ≥ 4 · Weak.
-          No "sell" label until a point-in-time history test passes.
-          """
-          import json
-          import sys
-          from bisect import bisect_left, bisect_right
-
-          LABELS = [(8.0, "Strong"), (6.0, "Good stock — hold"), (3.0, "Average"), (0, "Weak")]   # on the 0–10 rank ruler
-
-
-          def num(x):
-              return x if isinstance(x, (int, float)) and x == x else None
-
-
-          def div(a, b):
-              a, b = num(a), num(b)
-              return a / b if a is not None and b not in (None, 0) else None
-
-
-          def size_of(mcap):
-              if mcap is None:
-                  return None
-              return "large" if mcap >= 10e9 else "mid" if mcap >= 2e9 else "small"
-
-
-          def klass(c, f):
-              sector = (c.get("sector") or "").lower()
-              if sector in ("finance", "real estate") or "bank" in (c.get("industry") or "").lower():
-                  return "Financial"
-              rev, ni, ocf = num(f.get("revenue")), num(f.get("netIncome")), num(f.get("ocf"))
-              if (rev is not None and rev < 50e6) or (ni is not None and ni < 0 and ocf is not None and ocf < 0):
-                  return "Speculative"
-              return "Regular"
-
-
-          def metrics(c, years):
-              y0, y1 = str(years[0]), str(years[1])
-              f, g = c["fin"].get(y0, {}), c["fin"].get(y1, {})
-              mcap, k = num(c.get("mcap")), None
-              k = klass(c, f)
-              assets, eq, ni = num(f.get("assets")), num(f.get("equity")), num(f.get("netIncome"))
-              gross = num(f.get("gross"))
-              if gross is None and num(f.get("revenue")) is not None and num(f.get("cogs")) is not None:
-                  gross = f["revenue"] - f["cogs"]
-              debt = (num(f.get("debtLT")) or 0) + (num(f.get("debtST")) or 0) if (f.get("debtLT") is not None or f.get("debtST") is not None) else None
-              eq_avg = (eq + num(g.get("equity"))) / 2 if eq is not None and num(g.get("equity")) is not None else eq
-              sh0, sh1 = num(f.get("shares")), num(g.get("shares"))
-              issuance = (sh0 / sh1 - 1) if sh0 and sh1 else None
-              ocf, capex = num(f.get("ocf")), num(f.get("capex"))
-              fcf = ocf - (capex or 0) if ocf is not None else None
-              ev = mcap + (debt or 0) - (num(f.get("cash")) or 0) if mcap else None
-              m = {
-                  # quality (higher = better)
-                  "gpa": div(gross, assets) if k != "Financial" else None,
-                  "roe": div(ni, eq_avg) if eq_avg and eq_avg > 0 else None,
-                  "lowDebt": -div(debt, assets) if debt is not None and assets and k != "Financial" else None,
-                  "lowIssuance": -issuance if issuance is not None and abs(issuance) < 1 else None,
-                  "cashBacked": -div(ni - ocf, assets) if ni is not None and ocf is not None and assets and k != "Financial" else None,
-                  # value (higher = cheaper)
-                  "earnYield": div(ni, mcap),
-                  "fcfYield": div(fcf, mcap) if k != "Financial" else None,
-                  "evYield": div(num(f.get("opIncome")), ev) if ev and ev > 0 and k != "Financial" else None,
-                  "bookYield": div(eq, mcap) if k == "Financial" else None,
-              }
-              raw = {"issuancePct": None if issuance is None else round(issuance * 100, 1), "debtToAssets": div(debt, assets),
-                     "runwayYears": div(num(f.get("cash")), -ocf) if ocf is not None and ocf < 0 else None,
-                     "interestCover": div(num(f.get("opIncome")), num(f.get("interest"))), "equity": eq,
-                     "accruals": div(ni - ocf, assets) if ni is not None and ocf is not None and assets else None}
-              return k, m, raw
-
-
-          PILLARS = {"quality": ["gpa", "roe", "lowDebt", "lowIssuance", "cashBacked"],
-                     "value": ["earnYield", "fcfYield", "evYield", "bookYield"],
-                     "momentum": ["momVol"], "lowRisk": ["lowVol"]}
-          MIN_N = {"quality": 2, "value": 1, "momentum": 1, "lowRisk": 1}
-          WORDS = {
-              "gpa": ("High gross profit for its size (assets)", "Low gross profit for its size (assets)"),
-              "roe": ("High return on shareholders' money", "Low return on shareholders' money"),
-              "lowDebt": ("Little debt", "Heavy debt"),
-              "lowIssuance": ("Few new shares issued (little dilution)", "Many new shares issued (dilution)"),
-              "cashBacked": ("Profits backed by real cash", "Profits not backed by cash"),
-              "earnYield": ("Cheap for what it earns", "Expensive for what it earns"),
-              "fcfYield": ("Cheap for the cash it generates", "Expensive for the cash it generates"),
-              "evYield": ("Cheap for its operating profit", "Expensive for its operating profit"),
-              "bookYield": ("Cheap vs its book value", "Expensive vs its book value"),
-              "momVol": ("Strong, steady rise over the past year", "Weak over the past year"),
-              "lowVol": ("Calmer price than most", "Very jumpy price"),
-          }
-
-
-          class Pct:
-              """percentile of a value inside a sorted reference list (0–100, ties → middle)."""
-              def __init__(self, values):
-                  self.v = sorted(values)
-
-              def __call__(self, x):
-                  n = len(self.v)
-                  if not n or x is None:
-                      return None
-                  lo, hi = bisect_left(self.v, x), bisect_right(self.v, x)
-                  return 100.0 * (lo + hi) / 2 / n
-
-
-          def build(data):
-              years, C, P = data["years"], data["companies"], data.get("marketPrices", {})
-              rows = {}
-              for t, c in C.items():
-                  if not c.get("mcap") or not c["fin"].get(str(years[0])):
-                      continue
-                  k, m, raw = metrics(c, years)
-                  p = P.get(t)
-                  if p and p.get("vol"):
-                      m["momVol"] = p["mom12_1"] / p["vol"]
-                      m["lowVol"] = -p["vol"]
-                  rows[t] = {"class": k, "size": size_of(c["mcap"]), "sector": c.get("sector") or "", "m": m, "raw": raw}
-              # reference groups: whole market and size × sector (back off to size if fewer than 20 peers)
-              keys = {m for r in rows.values() for m in r["m"]}
-              market = {k: Pct([r["m"][k] for r in rows.values() if r["m"].get(k) is not None]) for k in keys}
-              groups = {}
-              for t, r in rows.items():
-                  for g in ((r["size"], r["sector"]), (r["size"], None)):
-                      groups.setdefault(g, []).append(t)
-              gpct = {}
-
-              def group_pct(g, k):
-                  if (g, k) not in gpct:
-                      gpct[(g, k)] = Pct([rows[t]["m"][k] for t in groups.get(g, []) if rows[t]["m"].get(k) is not None])
-                  return gpct[(g, k)]
-
-              out = {}
-              for t, r in rows.items():
-                  pct = {}
-                  for k, x in r["m"].items():
-                      if x is None:
-                          continue
-                      g = (r["size"], r["sector"])
-                      ref = group_pct(g, k)
-                      if len(ref.v) < 20:
-                          g = (r["size"], None)
-                          ref = group_pct(g, k)
-                      pct[k] = 0.5 * ref(x) + 0.5 * market[k](x)
-                  pillars = {}
-                  for name, ks in PILLARS.items():
-                      vals = [pct[k] for k in ks if k in pct]
-                      pillars[name] = round(sum(vals) / len(vals), 1) if len(vals) >= MIN_N[name] else None
-                  have = [v for v in pillars.values() if v is not None]
-                  score = round(sum(have) / len(have) / 10, 2) if len(have) >= 2 else None
-                  ranked = sorted(pct.items(), key=lambda kv: kv[1])
-                  # a weakness is only said out loud when it is real, not just "below average in a strong group"
-                  if r["raw"]["accruals"] is not None and r["raw"]["accruals"] < 0.02:
-                      ranked = [kv for kv in ranked if not (kv[0] == "cashBacked" and kv[1] <= 30)]
-                  reasons = [("+", WORDS[k][0]) for k, v in reversed(ranked) if v >= 70][:2] + [("-", WORDS[k][1]) for k, v in ranked if v <= 30][:1]
-                  if len(reasons) < 3:
-                      reasons += [("+", WORDS[k][0]) for k, v in reversed(ranked) if v >= 60 and ("+", WORDS[k][0]) not in reasons][:3 - len(reasons)]
-                  flags = []
-                  raw = r["raw"]
-                  if raw["equity"] is not None and raw["equity"] < 0:
-                      flags.append("Negative shareholders' equity (owes more than it owns)")
-                  if raw["issuancePct"] is not None and raw["issuancePct"] > 10:
-                      flags.append(f"Share count up {raw['issuancePct']:.0f}% in a year (dilution)")
-                  if raw["interestCover"] is not None and 0 <= raw["interestCover"] < 1.5:
-                      flags.append("Operating profit barely covers interest")
-                  if raw["runwayYears"] is not None and raw["runwayYears"] < 1:
-                      flags.append("Burning cash: less than a year of cash left at this rate")
-                  out[t] = {"score": score, "nParts": len(have), "class": r["class"], "size": r["size"], "sector": r["sector"],
-                            "pillars": pillars, "reasons": reasons[:3], "flags": flags,
-                            "peers": len(groups.get((r["size"], r["sector"]), []))}
-              return out
-
-
-          def calibrate(out, market):
-              """Turn the raw average into a 0–10 rank inside the S&P 500 + Nasdaq-100 (only stocks with all 4 parts):
-              7.0 = better than 70% of that list. Every stock — market or not — is placed on the same ruler."""
-              ref = sorted(out[t]["score"] for t in market if t in out and out[t]["score"] is not None and out[t]["nParts"] == 4)
-              pct = Pct(ref)
-              for t, r in out.items():
-                  if r["score"] is None or not ref:
-                      r["label"] = None
-                      continue
-                  r["raw"] = r["score"]
-                  r["score"] = round(pct(r["score"]) / 10, 1)
-                  r["label"] = next(l for cut, l in LABELS if r["score"] >= cut)
-              return ref
-
-
-          if __name__ == "__main__":
-              data = json.load(open(sys.argv[1]))
-              res = build(data)
-              market = [l.strip().replace(".", "-") for l in open(sys.argv[3]) if l.strip()] if len(sys.argv) > 3 else list(data.get("marketPrices", {}))
-              ref = calibrate(res, market)
-              P = data.get("marketPrices", {})
-              refs = {"momVol": sorted(round(p["mom12_1"] / p["vol"], 4) for p in P.values() if p.get("vol")),
-                      "lowVol": sorted(-p["vol"] for p in P.values() if p.get("vol"))}
-              # for stocks outside the S&P 500 + Nasdaq-100, your Apps Script adds momentum and low risk from its own price
-              # history, using these two reference lists, then places the result on the same ruler
-              json.dump({"asOf": data["asOf"], "years": data["years"], "ruler": [round(x, 3) for x in ref], "refs": refs, "labels": LABELS,
-                         "scores": res}, open(sys.argv[2], "w"), separators=(",", ":"))
-              print("written", sys.argv[2])
-              print(len(res), "scored")
-          PYEOF
-          python3 /tmp/score_v1.py data/fundamentals.json data/scores.json /tmp/market_list.txt
       - name: Show the report on this page
         if: always()
         run: cat reports/data-build.md >> "$GITHUB_STEP_SUMMARY" || echo "no report" >> "$GITHUB_STEP_SUMMARY"
@@ -996,7 +817,7 @@ jobs:
         run: |
           git config user.name "data-build"
           git config user.email "actions@users.noreply.github.com"
-          git add data/fundamentals.json data/scores.json reports/data-build.md || exit 0
+          git add data/fundamentals.json reports/data-build.md || exit 0
           git commit -m "data-build report" || exit 0
           for i in 1 2 3; do
             git pull --rebase -X theirs origin main && git push origin HEAD:main && exit 0
