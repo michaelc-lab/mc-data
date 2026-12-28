@@ -660,6 +660,11 @@ jobs:
                       continue                     # price-only lines are rebuilt from fresh prices every run, never carried over
                   # earlier runs used earlier rules: every carried-over report must still pass today's rules
                   def still_ok(r):
+                      try:
+                          if datetime.fromisoformat(r["time"]) < NOW - timedelta(days=7):
+                              return False         # an old report never keeps a story alive
+                      except Exception:
+                          pass
                       if r.get("source") == "SEC filing" or OFFICIAL_SOURCES.search(r.get("source") or ""):
                           return True
                       et, ep = event_match(r.get("headline") or "")
@@ -734,6 +739,253 @@ jobs:
               return ok, out, n
 
 
+          # ── the News page (Dec 27 2026): the big stories about the 100 largest companies and the US economy, from real newsrooms only ──
+          STORY_HOURS = 120        # a story stays up to 5 days
+          NEWSROOMS = [(re.compile(rx, re.I), name) for rx, name in [
+              (r"^(www\.)?reuters(\.com)?$", "Reuters"), (r"^bloomberg(\.com|( news)?)?$", "Bloomberg"), (r"^cnbc(\.com)?$", "CNBC"), (r"^(ap|ap news|apnews\.com|(the )?associated press)$", "AP"),
+              (r"^(wsj|wsj\.com|(the )?wall street journal)$", "The Wall Street Journal"), (r"^(ft|ft\.com|(the )?financial times)$", "Financial Times"), (r"^barron['’]?s(\.com)?$", "Barron's"),
+              (r"^marketwatch(\.com)?$", "MarketWatch"), (r"^((the )?new york times|nytimes\.com)$", "The New York Times"), (r"^(the )?washington post$", "The Washington Post"), (r"^(the )?economist$", "The Economist"),
+              (r"^axios(\.com)?$", "Axios"), (r"^cnn( business)?(\.com)?$", "CNN"), (r"^bbc( news)?(\.com|\.co\.uk)?$", "BBC"), (r"^npr(\.org)?$", "NPR"), (r"^cbs news(\.com)?$", "CBS News"), (r"^nbc news(\.com)?$", "NBC News"),
+              (r"^abc news$", "ABC News"), (r"^fox business(\.com)?$", "Fox Business"), (r"^politico(\.com)?$", "Politico"), (r"^(the )?guardian$", "The Guardian"), (r"^techcrunch(\.com)?$", "TechCrunch"), (r"^(the )?verge$", "The Verge"), (r"^stat( news)?$", "STAT")]]
+          # whose link is opened first when several have the same story: the ones that can usually be read without a subscription
+          FREE_FIRST = {"Reuters": 1, "CNBC": 0, "AP": 0, "BBC": 0, "CNN": 0, "NPR": 0, "CBS News": 0, "NBC News": 0, "ABC News": 0, "Axios": 0, "TechCrunch": 0, "Fox Business": 0, "The Guardian": 0, "Politico": 0}
+          SITES_A = "site:reuters.com OR site:cnbc.com OR site:apnews.com OR site:bloomberg.com OR site:wsj.com OR site:ft.com OR site:barrons.com OR site:marketwatch.com"
+          SITES_B = "site:nytimes.com OR site:washingtonpost.com OR site:economist.com OR site:axios.com OR site:cnn.com OR site:bbc.com OR site:techcrunch.com OR site:theverge.com OR site:foxbusiness.com"
+          # used only when the market values cannot be read
+          TOP_FALLBACK = ("AAPL GOOGL MSFT NVDA AMZN META AVGO TSLA LLY BRK.B WMT MU JPM V AMD JNJ XOM MA ABBV CSCO COST PLTR KO PG CVX PANW ORCL GE MRK HD BAC UNH INTC PM RTX TMO ANET IBM MS AMGN TXN CAT NFLX CRWD AMAT LRCX GS LIN WFC "
+                          "DIS GEV DELL VZ MCD AXP GILD PEP WELL KLAC ABT APH WMB C QCOM NEE BLK UNP ADI TMUS DE DHR SCHW TJX T APP ACN COP PFE ISRG MRVL LMT CB VRTX STX WDC SPGI PGR FTNT CRM MO ETN LOW ADP MCK PLD BA UBER SNDK MDT PH").split()
+
+          # pages that are not articles, and articles that are not news
+          NOT_NEWS = re.compile(
+              # quote pages, company pages, filings, fund documents
+              r"stock price|stock quote|latest news|profile and biography|overview$|historical prices|price today|\bfinancials\b.{0,4}(the|-|$)|sec filings|company & people|research & ratings|company announcement|net asset value|total voting rights|transaction in own shares|"
+              r"\b(form 8|pfd\.|dep\. |sub\. deb|notes due|capital obligation)|series [a-z]{1,2}\)?$|\betp\b|\betfs?\b|profile$|^[A-Z.]{1,6} \| |cl [a-z]$|earnings release date|(under|out)performs|stock analysis|analyst estimates|key data|"
+              # opinion, letters, video, audio, quizzes, things to buy
+              r"^(watch|video|podcast|opinion|column|letter|review|exclusive interview|analysis:? video|sports|world business report|live)\b ?[:|]?|\bopinion\b ?\||podcast|transcript|\bvideo:|- video|crossword|the athletic|fantasy|book review|column \||"
+              r"\b(gift|coupon|promo code|deals? (from|on|at)|on sale|cash ?back|credit cards?$|moneyist|recipe|quiz)\b|^earn |try these|\bbest .{0,30}(sale|deals)|"
+              # lists of stocks and what to do with them
+              r"stock movers|more stocks|stocks? that explain|stocks to|trade tracker|final trades|calls? of the day|analyst calls|top picks?|stock picks?|biggest calls|\b(these|those|this|\d+|\w+ of the)( \w+){0,3} (stocks?|picks|names)\b|\bstocks? (for|worth)\b|too (cheap|attractive)|"
+              r"bargain|undervalued|\bdiscount\b|\ba buy\b|to buy\b.{0,20}according|what's next;|here's (what|why|how) (we|to|i)|how we're|^another .{0,40}plus,|\byear to buy\b|\bexperts react|\bthe good, the bad|\bour (stocks|portfolio|club)\b|\bwe're not\b|\bi'm (not|buying)|sneaky|price targets?|stock target|upgrade[sd]? to|just got upgraded|"
+              r"\b(buys|bought|added|sells|sold|trims?|buying) (more |back )?[A-Z][\w&]+( and [A-Z]\w+)?( stock)?( after|,|:|$)|added back positions|(can|could) gain (another )?\d|(more )?downside|upside|new lows|headed for|\bbull case|\bbear case|"
+              r"\bfor the stock\b|\bstock (isn['’]t|faces|could|can|will|may|looks?)\b|in one chart|wildest|excluding fed|what's in store|will be a .{0,20}year|things to know|to know$|\bmy (kid|favorite)|\bi (found|tried|tested)\b|we (tested|tried|handpicked)|"
+              r"according to (citi|goldman|morgan|jpmorgan|bank of america|ubs|barclays)|futures$|\bsantas?\b|contribute to dow|led by gains|points? (on|rally|jump)", re.I)
+          # crime, accidents, private lives, celebrities, sport, claims
+          SIDE_STORY = re.compile(
+              r"\b(murder\w*|strangl\w*|stabb\w*|shooting|shot dead|rap(e|ed|ist)|sexual\w*|assault\w*|kidnap\w*|carjack\w*|robb(ed|ery)|burglar\w*|manslaughter|arrested|decapitat\w*|jewelry|bodyguard|racist|affairs?|wedding|divorce|girlfriend|boyfriend|husband|wife|"
+              r"wrongful[- ]death|killed in|died|deaths?|dead|fatal|toddler|docuseries|movies?|film|box office|sitcom|season \d|trailer|celebrit\w*|actor|actress|singer|rapper|k-?pop|hollywood|comics?|heir(ess)?|nba|nfl|mlb|nhl|world cup|playoff|quarterback|"
+              r"class action (alert|deadline)|eligible|how to claim|settlement deadline|net worth|empty packages|sidewalks?|no tire|outage|stolen|theft|thie(f|ves)|whistleblower retaliation|researchers say|rainforest)\b", re.I)
+          # company names that are also ordinary words or other people's names: the headline must show that the company is meant
+          NAME_CHECK = {
+              "INTC": (None, r"\bintel (sharing|with|agenc|officials?|report on|chief|community)|(share|cyber|military|spy|gather|u\.?s\.? )[\w ]{0,14}\bintel\b"),
+              "PGR": (r"progressive (corp|insurance)", None), "ETN": (r"\beaton (corp|plc|to|will|says|raises|cuts|reports|shares|stock|buys|agrees)", r"eaton['’]s \d"), "WMB": (r"williams (cos|companies)", None),
+              "V": (r"^visa\b|visa inc|visa['’]s|visa,? (and )?mastercard|mastercard|(sues?|against|from|with) visa\b", r"visas\b|visa (holders?|applic\w+|bans?|rules?|program\w*|fees?|waivers?|restrictions?|free|executive|bond|lottery|overstay\w*|policy)|(h-?1b|student|work|travel|tourist|golden|gold card) visa"),
+              "AMZN": (None, r"amazon (river|basin|lakes?|region|forest|tribes?|deforest\w*|jungle|drought|summit|soy|fires?)|brazil(ian)? amazon"), "AAPL": (None, r"big apple|apple ?(sauce|juice|cider|pie|butter|orchard|tree|picking|slices?)|apple tv"),
+              "SCHW": (None, r"klaus schwab|schwab['’]s [A-Z]"), "ABT": (r"abbott (lab\w*|to|will|says|raises|cuts|reports|shares|stock|buys|agrees|recall\w*)", r"greg abbott|gov\.? abbott|governor|texas"), "ORCL": (None, r"oracle of omaha|oracle (energy|commodity)"),
+              "MS": (None, r"morgan stanley ties"), "LIN": (r"\blinde (plc|to|will|says|raises|cuts|reports|shares|wins|signs)", None), "CB": (r"\bchubb\b", None), "PLD": (r"prologis", None), "C": (None, r"citi (bike|field|open)"), "META": (None, r"\bmeta[- ]analy"),
+              "T": (r"at&t", None), "DE": (r"deere", None), "CAT": (r"\bcaterpillar\b(?! (inc )?(fung|moth|infest))", None), "GE": (r"ge aerospace|general electric", None), "PM": (r"philip morris", None), "LOW": (r"lowe['’]s", None), "PH": (r"parker[- ]hannifin", None),
+              "APP": (r"applovin", None), "MO": (r"altria", None), "WELL": (r"welltower", None), "MDT": (r"medtronic", None), "MCK": (r"mckesson", None), "ACN": (r"accenture", None), "COP": (r"conocophillips", None), "KO": (r"coca-?cola|\bcoke\b", None),
+              "TJX": (r"\btjx\b|t\.?j\.? maxx", None), "UNP": (r"union pacific", None), "NEE": (r"nextera", None), "DHR": (r"danaher", None), "WDC": (r"western digital", None), "LRCX": (r"\blam research", None)}
+          NAME_CHECK = {t: (re.compile(a, re.I) if a else None, re.compile(b, re.I) if b else None) for t, (a, b) in NAME_CHECK.items()}
+          # a bank or rating house that only speaks about others is not the story
+          BANKS = {"GS", "MS", "JPM", "C", "BAC", "WFC", "BLK", "SCHW", "SPGI"}
+          BANK_TALKS = re.compile(r"\b(goldman sachs|goldman|morgan stanley|jpmorgan|citi|bank of america|wells fargo|blackrock|schwab)['’]?s? (list|picks|top)\b|\b(says?|sees|predicts?|expects|forecasts?|warns|according to|strategists?|economists?|analysts?|data (shows?|exposes)|survey|stats)\b", re.I)
+          # what usually matters to an investor
+          WORTH = re.compile(
+              r"\b(acqui\w+|buys?|to buy|merge\w*|takeover|bid|offer|deal|stake|invest\w*|billion|trillion|million|earnings|results|profits?|revenue|sales|forecast|guidance|outlook|orders?|contract|wins?|won|launch\w*|unveil\w*|introduc\w*|debut\w*|new|first|deliver\w*|"
+              r"ceo|chief|executive|succession|successor|steps? down|resign\w*|appoint\w*|names|hires?|layoffs?|cuts?|jobs|strike|union|fda|approv\w*|trial|drug|vaccine|treatment|ban(s|ned)?|halt\w*|court|judge|sue[sd]?|lawsuit|probe|antitrust|regulator\w*|doj|ftc|fine[sd]?|"
+              r"charges?|tariffs?|export|curbs?|china|credit rating|downgrades?|dividend|buybacks?|shares|stock|chips?|a\.?i\.?|data cent\w+|plant|factory|price[sd]?|recall\w*|partner\w*|plans?|expand\w*|rivals?|market|record|raises?|satellite|robotaxis?|cloud|control|agree\w*|security)\b", re.I)
+          MOVED = re.compile(r"\bwhy .{2,40}\b(stock|shares) (is|are|just|fell|rose|jumped|dropped|surged|sank)", re.I)
+
+          ECO_TOPIC = re.compile(
+              r"\bfed\b|federal reserve|\bfomc\b|\bpowell\b|\bwarsh\b|interest rates?|rate (hikes?|cuts?)|inflation|consumer prices|\bcpi\b|\bpce\b|\bppi\b|jobs report|payrolls?|unemployment|jobless claims|job openings|\bgdp\b|u\.?s\.? economy|recession|consumer (spending|confidence)|"
+              r"retail sales|holiday (sales|spending)|new home sales|home sales|housing starts|mortgage rates?|trade (truce|war|deal|deficit)|tariffs?|treasury yields?|chip[- ](export|trade|curbs)|chip export|oil prices|government shutdown|debt ceiling|raising prices|wall street (ends|closes)|u\.?s\.? stocks|s&p 500|nasdaq", re.I)
+          ECO_US = re.compile(r"\bu\.?s\.?\b|\bfed\b|\bfed['’]s\b|federal reserve|fomc|\bpce\b|america\w*|trump|wall street|treasury|washington|\bnew home sales\b|corporate america", re.I)
+          ECO_ABROAD = re.compile(r"\b(japan\w*|tokyo|boj|canad\w*|macklem|india\w*|uk|britain|british|boe|ecb|euro ?zone|german\w*|french|france|brazil\w*|mexic\w*|korea\w*|bok|turk\w*|iran\w*|russia\w*|austral\w*|nigeria\w*|argentin\w*|swiss|serbia\w*|ital\w*|spain|spanish)\b", re.I)
+          ECO_NOT = re.compile(r"\b(china stocks|chinese stocks|rand|under pressure|margin costs|steady|farm bill|immigra\w*|border|army|military|epstein|judiciary|movie|knife|exec(utive)? power|small business|futures|markets wrap|yields? are little changed|swiss|gold|dollar|bitcoin|crypto|mufg|no precious)\b|\?$|: former\b", re.I)
+
+          SMALL_WORDS = set("the and for with from that this its are was has have will into over after amid say said new more than but not how why what who could may might about inc corp stock share company firm first year stocks shares report reports".split())
+
+
+          # the daily "Wall Street ends higher" report is old news after a day and a half, and there is none on a weekend
+          MARKET_WRAP = re.compile(r"\b(wall street|u\.?s\.? stocks?|stocks|s&p 500|nasdaq|dow)\b.{0,40}\b(ends?|closes?|clos(es|ed)|fall|falls|fell|rise|rises|rose|rally|rallies|gains?|slides?|slips?|drops?|climbs?|advances?|jumps?|tumbles?|higher|lower|eyes)\b|treasur(y|ies) .{0,20}(rises?|falls?)", re.I)
+          FED_WORD, US_WORD = re.compile(r"\b(neighbou?rs?|well|are|is|be|being|were|get|got|kids?|children) fed\b", re.I), re.compile(r"\bus\b")
+          RATING = re.compile(r"credit rating|\bdowngrade", re.I)
+          QUESTION_HEAD = re.compile(r"^(how|why|what|will|is|are|the|inside|experts)\b", re.I)
+
+
+          def newsroom(source):
+              n = (source or "").strip()
+              for rx, name in NEWSROOMS:
+                  if rx.match(n):
+                      return name
+              return None
+
+
+          SAME_WORD = {"dutch": "netherland", "acquir": "buy", "acquisition": "buy", "takeover": "buy", "smartglas": "glas", "glass": "glas"}
+
+
+          def story_words(title, skip=()):
+              out = set()
+              for w in re.sub(r"[^a-z0-9.% ]", " ", title.lower().replace("’", "'").replace("'s", "")).split():
+                  w = re.sub(r"(ing|ed|es|s|e)$", "", w.strip("."))
+                  w = SAME_WORD.get(w, w[:-1] if len(w) > 3 and w[-1] == w[-2] and w[-1] not in "ls" else w)
+                  if len(w) > 2 and w not in SMALL_WORDS and w not in skip:
+                      out.add(w)
+              return out
+
+
+          def google_days(q, days):
+              """google_news over several days."""
+              if GOOGLE_STATE["off"]:
+                  return "skipped", []
+              st, body = fetch("https://news.google.com/rss/search?q=" + urllib.parse.quote(q + " when:%dd" % days) + "&hl=en-US&gl=US&ceid=US:en", timeout=15, tries=1)
+              GOOGLE_STATE["fails"] = 0 if st == 200 else GOOGLE_STATE["fails"] + 1
+              if GOOGLE_STATE["fails"] >= 3:
+                  GOOGLE_STATE["off"] = True
+              return st, parse_rss(body, "Google News")
+
+
+          def story_search(top, first_time, budget):
+              """Asks the newsrooms themselves about the economy and the top companies. Every company once an hour; the very first run reads all of them, 5 days back."""
+              days, t0, items, asked, ok = (5 if first_time else 1), time.time(), [], 0, 0
+              name = lambda m: (ALIASES.get(m["ticker"]) or [clean_name(re.sub(r"\s*\((class|series).*$", "", m["name"], flags=re.I))])[0].replace("Visa Inc", "Visa")
+              half = int(NOW.timestamp() // 1800) % 2
+              todo = ['(%s) (%s)' % (q, s) for q in ('"Federal Reserve" OR inflation OR "jobs report" OR unemployment', '"US economy" OR tariffs OR recession OR GDP OR "consumer spending"') for s in (SITES_A, SITES_B)]
+              todo += ['"%s" (%s)' % (name(m), SITES_A) for i, m in enumerate(top) if first_time or i % 2 == half]
+              todo += ['"%s" (%s)' % (name(m), SITES_B) for i, m in enumerate(top[:30]) if first_time or i % 2 != half]
+              for q in todo:
+                  if time.time() - t0 > budget or GOOGLE_STATE["off"]:
+                      break
+                  st, got = google_days(q, days)
+                  asked += 1
+                  ok += st == 200
+                  items += got
+                  time.sleep(0.9)
+              return ok, asked, len(todo), items
+
+
+          def top_companies(members, n=100):
+              """The n largest S&P 500 companies by market value (one line per company, GOOGL and GOOG together)."""
+              caps = {}
+              try:
+                  st, body = fetch("https://raw.githubusercontent.com/michaelc-lab/mc-data/main/data/fundamentals.json", timeout=60)
+                  if st == 200:
+                      caps = {t.replace("-", "."): (c.get("mcap") or 0) for t, c in json.loads(body)["companies"].items()}
+              except Exception as e:
+                  print("market values:", e)
+              if sum(1 for m in members if caps.get(m["ticker"])) < 300:
+                  by = {m["ticker"]: m for m in members}
+                  return [by[t] for t in TOP_FALLBACK if t in by][:n]
+              out, seen = [], set()
+              for m in sorted(members, key=lambda m: -(caps.get(m["ticker"]) or 0)):
+                  k = re.sub(r"\s*\((class|series).*$", "", m["name"], flags=re.I).lower()
+                  if k not in seen:
+                      seen.add(k)
+                      out.append(m)
+              return out[:n]
+
+
+          class Names:
+              """Finds the top companies a headline is about."""
+              def __init__(self, top):
+                  self.top = {m["ticker"]: m for m in top}
+                  self.rx = []
+                  for m in top:
+                      names = {a for a in (ALIASES.get(m["ticker"]) or []) + [clean_name(re.sub(r"\s*\((class|series).*$", "", m["name"], flags=re.I))] if len(a) > 1}
+                      if m["ticker"] == "V":
+                          names.add("Visa")
+                      self.rx.append((m["ticker"], re.compile(r"(?<![\w&-])(" + "|".join(re.escape(a) for a in sorted(names, key=len, reverse=True)) + r")(?![\w&]|-(?i:style|linked|tied|branded|like|backed|owned))")))
+
+              def find(self, title):
+                  hits = []
+                  for t, rx in self.rx:
+                      must, never = NAME_CHECK.get(t, (None, None))
+                      m = rx.search(title)
+                      if m and not (never and never.search(title)) and not (must and not must.search(title)):
+                          hits.append((m.start(), t))
+                  return [t for _, t in sorted(hits)]
+
+
+          def company_story(title, names):
+              """The company a headline is about, or None when it is not worth showing."""
+              if len(title.split()) < 5 or NOT_NEWS.search(title) or SIDE_STORY.search(title) or (re.search(r"s&p 500|\bnasdaq\b|\bdow\b|\bu\.?s\.? stocks\b|wall st\b", title, re.I) and not re.search(r"\bjoins?\b|added to", title, re.I)):
+                  return None
+              tick = names.find(title)
+              if len(tick) > 1 and tick[0] in BANKS and BANK_TALKS.search(title):
+                  tick = tick[1:]
+              if not tick or len(tick) > 3:
+                  return None
+              if tick[0] in BANKS and BANK_TALKS.search(title):
+                  return None
+              if title.rstrip().endswith("?") or not (WORTH.search(title) or MOVED.search(title)):
+                  return None
+              return tick[0]
+
+
+          def economy_story(title):
+              if FED_WORD.search(title) or US_WORD.search(title):
+                  return False
+              return len(title.split()) >= 5 and bool(ECO_TOPIC.search(title)) and bool(ECO_US.search(title)) and not ECO_ABROAD.search(re.sub(r"\btrade\b.*", "", title) if "china" in title.lower() else title) \
+                  and not (ECO_NOT.search(title) or NOT_NEWS.search(title) or SIDE_STORY.search(title))
+
+
+          def same_story(a, b):
+              n = len(a & b)
+              return n >= 3 and n / max(1, min(len(a), len(b))) >= 0.45 or n >= 2 and n == min(len(a), len(b)) and n <= 4 or n >= 2 and n / max(1, min(len(a), len(b))) >= 0.6
+
+
+          def pick_stories(items, names, prev=None):
+              """items: [{title, url, time, source}] → (company stories, economy stories). prev: the same lists of the last run, so a story stays for 5 days."""
+              cutoff, found, seen = NOW - timedelta(hours=STORY_HOURS), [], set()
+              pool = [{"title": r["headline"], "url": r["url"], "time": datetime.fromisoformat(r["time"]), "source": r["source"]} for s in (prev or []) for r in s.get("reports", [])]
+              for s in list(items) + pool:
+                  src, title, tm = newsroom(s.get("source")), re.sub(r"^(exclusive|update \d)\s*[|:-]\s*", "", (s.get("title") or "").strip(), flags=re.I), s.get("time")
+                  title = re.sub(r"\s+(-- ?update|\| [A-Z][\w ]+|- wsj|-- barrons\.com|-- wsj)$", "", title, flags=re.I)
+                  if not src or not title or not tm or tm < cutoff or tm > NOW + timedelta(hours=2) or (src, norm_title(title)) in seen:
+                      continue
+                  if MARKET_WRAP.search(title) and (tm < NOW - timedelta(hours=36 + 48 * (NOW.weekday() in (5, 6, 0))) or (tm - timedelta(hours=5)).weekday() > 4):
+                      continue
+                  seen.add((src, norm_title(title)))
+                  t = company_story(title, names)
+                  if not t and economy_story(title):
+                      t = "ECONOMY"
+                  if t:
+                      found.append({"t": t, "headline": title, "url": s.get("url") or "", "source": src, "time": tm})
+              groups = []
+              for r in sorted(found, key=lambda r: r["time"]):
+                  own = {"nvidia"} if r["t"] == "NVDA" else set() if r["t"] == "ECONOMY" else story_words(names.top[r["t"]]["name"] + " " + " ".join(ALIASES.get(r["t"], [])))
+                  w = story_words(r["headline"], own)
+                  g = next((g for g in groups if g["t"] == r["t"] and (any(same_story(w, x) for x in g["w"]) or r["t"] != "ECONOMY" and RATING.search(r["headline"]) and any(RATING.search(x["headline"]) for x in g["list"]))), None)
+                  if g:
+                      g["list"].append(r)
+                      g["w"].append(w)
+                  else:
+                      groups.append({"t": r["t"], "w": [w], "list": [r]})
+              company, economy = [], []
+              for g in groups:
+                  newest = {}
+                  for r in g["list"]:
+                      newest[r["source"]] = r           # one report per newsroom, its latest
+                  mid = {id(r): sum(same_story(story_words(r["headline"]), story_words(x["headline"])) for x in newest.values()) for r in newest.values()}   # the report most others agree with
+                  rep = sorted(newest.values(), key=lambda r: (mid[id(r)] < 0.6 * max(mid.values()), bool(QUESTION_HEAD.search(r["headline"])), FREE_FIRST.get(r["source"], 2), -r["time"].timestamp()))
+                  best = rep[0]
+                  out = {"headline": best["headline"], "url": best["url"], "source": best["source"], "time": max(r["time"] for r in rep).isoformat(), "first": g["list"][0]["time"].isoformat(), "sourceCount": len(rep),
+                         "reports": [{"source": r["source"], "url": r["url"], "headline": r["headline"], "time": r["time"].isoformat()} for r in rep[:8]]}
+                  if g["t"] == "ECONOMY":
+                      economy.append(out)
+                  else:
+                      m = names.top[g["t"]]
+                      subject = any(names.find(" ".join(r["headline"].split()[:4])) == [g["t"]] for r in g["list"])
+                      company.append(dict(out, ticker=g["t"], name=m["name"], sector=m.get("sector", ""), subject=subject))
+              weight = lambda s: s["sourceCount"] * (1 if s.get("subject", True) else 0.6) * 0.5 ** ((NOW - datetime.fromisoformat(s["time"])).total_seconds() / 86400)
+              per, out = {}, []
+              for s in sorted(company, key=weight, reverse=True):      # at most 6 stories about one company
+                  per[s["ticker"]] = per.get(s["ticker"], 0) + 1
+                  if per[s["ticker"]] <= 6:
+                      out.append(s)
+              return out[:120], sorted(economy, key=weight, reverse=True)[:30]
+
+
           # ── main ─────────────────────────────────────────────────────────────────────────────────────────────────────────
           def main():
               out_path = sys.argv[1] if len(sys.argv) > 1 else "news.json"
@@ -753,16 +1005,41 @@ jobs:
                   stories += items
                   note("Google News: " + q[:40], st, len(items))
                   time.sleep(1.0)
-              # rotate through the companies: a slice each run, so every company gets its own search every few hours
-              slice_n = int(os.environ.get("COMPANY_SLICE", "60"))
+              # the last result, kept by the MC News worker, so news stays listed between runs
+              prev_doc = {}
+              news_url, news_token = os.environ.get("NEWS_URL"), os.environ.get("NEWS_TOKEN")
+              if news_url:
+                  st_p, body_p = fetch(news_url, ua=SEC_UA, timeout=30)
+                  try:
+                      prev_doc = json.loads(body_p) if st_p == 200 and body_p else {}
+                  except Exception:
+                      prev_doc = {}
+                  print(f"previous result from the worker: HTTP {st_p}, {len(prev_doc.get('events', []))} events, {len(prev_doc.get('stories', []))} stories")
+              elif os.path.exists(out_path):
+                  try:
+                      with open(out_path) as f:
+                          prev_doc = json.load(f)
+                  except Exception:
+                      prev_doc = {}
+              # the News page: the newsrooms themselves, about the 100 largest companies and the economy
+              top = top_companies(members)
+              first_time = not prev_doc.get("stories")
+              s_ok, s_asked, s_all, s_items = story_search(top, first_time, 330 if first_time else 150)
+              stories += s_items
+              note("Newsrooms: top companies and the economy", 200 if s_ok else "fail", len(s_items), f"{s_ok}/{s_all} answered" + (", first run: 5 days back" if first_time else ""))
+              # rotate through the other companies: a slice each run, so each gets its own search a few times a day
+              top_set = {m["ticker"] for m in top}
+              members_all, members = members, [m for m in members if m["ticker"] not in top_set]
+              slice_n = int(os.environ.get("COMPANY_SLICE", "25"))
               start = (int(NOW.timestamp() // 1800) * slice_n) % len(members)
               rot = (members + members)[start:start + slice_n]
+              members = members_all
               g_ok = g_items = 0
               t_rot = time.time()
               for m in rot:
                   if time.time() - t_rot > 150 or GOOGLE_STATE["off"]:   # time budget: the whole run stays well under 10 minutes
                       break
-                  st, items = google_news('"%s"' % (ALIASES.get(m["ticker"], [clean_name(m["name"])])[0]))
+                  st, items = google_news('"%s" (%s)' % (ALIASES.get(m["ticker"], [clean_name(m["name"])])[0], SITES_A))
                   g_ok += st == 200
                   g_items += len(items)
                   stories += items
@@ -803,33 +1080,19 @@ jobs:
               else:
                   note("Tiingo price moves (backup)", "not needed" if moves else "no key", 0, "")
 
-              prev = []
-              news_url, news_token = os.environ.get("NEWS_URL"), os.environ.get("NEWS_TOKEN")
-              if news_url:   # the last result, kept by the MC News worker, so events stay listed for 48h
-                  st_p, body_p = fetch(news_url, ua=SEC_UA, timeout=30)
-                  if st_p == 200 and body_p:
-                      try:
-                          prev = json.loads(body_p).get("events", [])
-                      except Exception:
-                          prev = []
-                  print(f"previous result from the worker: HTTP {st_p}, {len(prev)} events")
-              elif os.path.exists(out_path):
-                  try:
-                      with open(out_path) as f:
-                          prev = json.load(f).get("events", [])
-                  except Exception:
-                      prev = []
+              prev = prev_doc.get("events", [])
               events = build(stories, matcher, filings, moves, prev)
               extra = mover_search(events, matcher)
               note("Google News: searches for big movers without news", 200 if extra[0] else ("skipped" if not extra[2] else "fail"), len(extra[1]),
                    "%d/%d answered" % (extra[0], extra[2]))
               if extra[1]:
                   events = build(stories + extra[1], matcher, filings, moves, prev)
+              page, economy = pick_stories(stories + extra[1], Names(top), (prev_doc.get("stories") or []) + (prev_doc.get("economy") or []))
               doc = {"asOf": NOW.isoformat(), "windowHours": KEEP_HOURS, "companies": len(members), "listSource": list_src,
-                     "storiesRead": len(stories), "sources": status, "events": events}
+                     "storiesRead": len(stories), "sources": status, "events": events, "stories": page, "economy": economy, "top": sorted(top_set)}
               with open(out_path, "w") as f:
                   json.dump(doc, f, separators=(",", ":"))
-              print(f"S&P 500 list: {len(members)} ({list_src}) · stories read: {len(stories)} · events kept: {len(events)}")
+              print(f"S&P 500 list: {len(members)} ({list_src}) · stories read: {len(stories)} · events kept: {len(events)} · News page: {len(page)} + {len(economy)}")
               if news_url and news_token:
                   req = urllib.request.Request(news_url, data=json.dumps(doc, separators=(",", ":")).encode(), method="POST",
                                                headers={"Authorization": "Bearer " + news_token, "Content-Type": "application/json", "User-Agent": SEC_UA})
@@ -849,6 +1112,8 @@ jobs:
                   for e in events:
                       by_type[e["label"]] = by_type.get(e["label"], 0) + 1
                   lines += ["", "## Events by type", ""] + [f"- {k}: {v}" for k, v in sorted(by_type.items(), key=lambda x: -x[1])]
+                  lines += ["", f"## News page: {len(page)} company stories, {len(economy)} about the economy", ""]
+                  lines += [f"- {s['time'][5:16]} · {s['sourceCount']} · {s.get('ticker', 'ECONOMY')} · {s['headline'][:140].replace('|', '/')} · {s['source']}" for s in page + economy]
                   lines += ["", "## All events (newest first)", "", "| Ticker | Type | Sources | Headline | Source |", "|---|---|---|---|---|"]
                   for e in events:
                       lines.append(f"| {e['ticker']} | {e['label']} | T{e['tier']} · {e['sourceCount']}{' · official' if e['official'] else ''} | {e['headline'][:110].replace('|', '/')} | {e['source']} |")
@@ -859,7 +1124,6 @@ jobs:
 
           if __name__ == "__main__":
               main()
-
           PYEOF
           python /tmp/scan/news_scan.py /tmp/scan/news.json reports/news-scan.md
       - name: Save the report to the repo (manual runs only, when ticked)
