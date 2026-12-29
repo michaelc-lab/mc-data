@@ -1,0 +1,236 @@
+# MC Portfolio: ONE data trial for the new analysis page (Dec 29 2026). Run by hand, once.
+# Collects official company figures (public, from the SEC) into reports/ws. The website and the other jobs are not touched. Delete this file afterwards.
+name: Data trial
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  trial:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install table reader
+        run: pip install --quiet pandas lxml
+      - name: Collect the figures
+        env:
+          SEC_UA: ${{ vars.SEC_UA }}
+        run: |
+          cat > /tmp/ws_try.py <<'PYEOF'
+          # TRIAL (Dec 29 2026): how complete are the official SEC figures for the new analysis page? All S&P 500 companies. Public data only.
+          import gzip, io, json, os, re, time, urllib.request, urllib.error
+          import xml.etree.ElementTree as ET
+          from collections import defaultdict
+          UA = os.environ.get("SEC_UA") or "MC-Portfolio personal research admin@mc-portfolio.example"
+          T0, LAST = time.time(), [0.0]
+          SINCE = "2015-06-30"
+          BUDGET = 75 * 60
+          TAGS = """Revenues RevenueFromContractWithCustomerExcludingAssessedTax RevenueFromContractWithCustomerIncludingAssessedTax SalesRevenueNet RevenuesNetOfInterestExpense InterestAndDividendIncomeOperating RegulatedAndUnregulatedOperatingRevenue
+          CostOfRevenue CostOfGoodsAndServicesSold CostOfGoodsSold CostsAndExpenses GrossProfit OperatingIncomeLoss OperatingExpenses NoninterestExpense NoninterestIncome InterestIncomeExpenseNet InterestExpense InterestExpenseNonoperating InterestExpenseDebt
+          NonoperatingIncomeExpense OtherNonoperatingIncomeExpense EquitySecuritiesFvNiGainLoss GainLossOnInvestments IncomeLossFromEquityMethodInvestments
+          IncomeLossFromContinuingOperationsBeforeIncomeTaxesExtraordinaryItemsNoncontrollingInterest IncomeLossFromContinuingOperationsBeforeIncomeTaxesMinorityInterestAndIncomeLossFromEquityMethodInvestments IncomeTaxExpenseBenefit
+          NetIncomeLoss ProfitLoss NetIncomeLossAvailableToCommonStockholdersBasic IncomeLossFromContinuingOperations IncomeLossFromDiscontinuedOperationsNetOfTax EarningsPerShareDiluted EarningsPerShareBasic IncomeLossFromContinuingOperationsPerDilutedShare
+          WeightedAverageNumberOfDilutedSharesOutstanding WeightedAverageNumberOfSharesOutstandingBasic CommonStockSharesOutstanding CommonStockDividendsPerShareDeclared CommonStockDividendsPerShareCashPaid
+          NetCashProvidedByUsedInOperatingActivities NetCashProvidedByUsedInOperatingActivitiesContinuingOperations PaymentsToAcquirePropertyPlantAndEquipment PaymentsToAcquireProductiveAssets PaymentsToAcquireOtherPropertyPlantAndEquipment PaymentsForCapitalImprovements PaymentsToAcquireRealEstateHeldForInvestment
+          PaymentsForRepurchaseOfCommonStock PaymentsOfDividends PaymentsOfDividendsCommonStock ShareBasedCompensation DepreciationDepletionAndAmortization DepreciationAmortizationAndAccretionNet Depreciation
+          ResearchAndDevelopmentExpense RestructuringCharges GoodwillImpairmentLoss AssetImpairmentCharges ProvisionForLoanLeaseAndOtherLosses ProvisionForCreditLosses PremiumsEarnedNet PolicyholderBenefitsAndClaimsIncurredNet BenefitsLossesAndExpenses
+          CashAndCashEquivalentsAtCarryingValue CashCashEquivalentsRestrictedCashAndRestrictedCashEquivalents CashCashEquivalentsAndShortTermInvestments ShortTermInvestments MarketableSecuritiesCurrent MarketableSecuritiesNoncurrent AvailableForSaleSecuritiesDebtSecuritiesCurrent
+          LongTermDebt LongTermDebtNoncurrent LongTermDebtCurrent DebtCurrent ShortTermBorrowings CommercialPaper LongTermDebtAndCapitalLeaseObligations LongTermDebtAndCapitalLeaseObligationsCurrent NotesPayable SeniorNotes DebtInstrumentCarryingAmount
+          Assets AssetsCurrent Liabilities LiabilitiesCurrent StockholdersEquity StockholdersEquityIncludingPortionAttributableToNoncontrollingInterest InventoryNet AccountsReceivableNetCurrent Goodwill Deposits LoansAndLeasesReceivableNetReportedAmount StockholdersEquityNoteStockSplitConversionRatio1""".split()
+          OTHER = re.compile(r"Revenue|OperatingIncome|CapitalExpend|PaymentsToAcquire.*(Property|Equipment|Productive)|LongTermDebt|NetCashProvidedByUsedInOperating|Repurchase")
+          # a new parent company starts with an empty record: its history sits under the old number
+          OLD_CIK = {"XOM": [34088]}
+
+
+          def get(url, tries=3, timeout=60):
+              for a in range(tries):
+                  wait = 0.14 - (time.time() - LAST[0])          # the SEC allows 10 requests a second
+                  if wait > 0:
+                      time.sleep(wait)
+                  LAST[0] = time.time()
+                  try:
+                      r = urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": UA, "Accept-Encoding": "gzip"}), timeout=timeout)
+                      b = r.read()
+                      return 200, gzip.decompress(b) if r.headers.get("Content-Encoding") == "gzip" else b
+                  except urllib.error.HTTPError as e:
+                      if e.code == 404:
+                          return 404, b""
+                      err = e.code
+                  except Exception as e:
+                      err = type(e).__name__
+                  time.sleep(2 + 4 * a)
+              return err, b""
+
+
+          def members():
+              import pandas as pd
+              st, body = get("https://en.wikipedia.org/wiki/List_of_S%26P_500_companies")
+              for t in pd.read_html(io.StringIO(body.decode("utf-8", "replace"))):
+                  c = [str(x) for x in t.columns]
+                  if "Symbol" in c and "CIK" in c:
+                      return [{"t": str(r["Symbol"]).strip(), "n": str(r["Security"]).strip(), "s": str(r["GICS Sector"]), "i": str(r["GICS Sub-Industry"]), "cik": int(float(r["CIK"]))} for _, r in t.iterrows()]
+              raise SystemExit("no S&P 500 list: HTTP %s" % st)
+
+
+          def facts(cik):
+              """Every value of the wanted lines since 2015: [start, end, value, form, filed]. The newest filing wins; the first filed value is kept when it differed (restated)."""
+              st, b = get("https://data.sec.gov/api/xbrl/companyfacts/CIK%010d.json" % cik)
+              if st != 200:
+                  return st, {}, {}
+              f = json.loads(b).get("facts", {})
+              pool = dict(f.get("us-gaap", {}))
+              pool.update({"dei:" + k: v for k, v in f.get("dei", {}).items()})
+              out, extra = {}, {}
+              for tag, v in pool.items():
+                  if tag not in TAGS and tag != "dei:EntityCommonStockSharesOutstanding":
+                      if OTHER.search(tag):
+                          ends = [x["end"] for u in v["units"].values() for x in u]
+                          if ends and max(ends) > "2025-12-01":
+                              extra[tag] = max(ends)
+                      continue
+                  for unit, arr in v["units"].items():
+                      best = {}
+                      for x in arr:
+                          if x["end"] < SINCE or not x.get("form", "").startswith(("10-", "20-F", "40-F", "8-K")):
+                              continue
+                          k = (x.get("start", ""), x["end"])
+                          o = best.get(k)
+                          if not o:
+                              best[k] = [k[0], k[1], x["val"], x["form"], x["filed"]]
+                          elif x["filed"] >= o[4]:
+                              first = o[5] if len(o) > 5 else o[2]
+                              best[k] = [k[0], k[1], x["val"], x["form"], x["filed"]] + ([first] if first != x["val"] else [])
+                      if best:
+                          out[tag + ("" if unit in ("USD", "USD/shares", "shares") else "|" + unit)] = sorted(best.values(), key=lambda r: (r[1], r[0]))
+              return 200, out, extra
+
+
+          REV = {"Revenues", "RevenueFromContractWithCustomerExcludingAssessedTax", "RevenueFromContractWithCustomerIncludingAssessedTax", "SalesRevenueNet", "RevenuesNetOfInterestExpense", "RegulatedAndUnregulatedOperatingRevenue", "OperatingIncomeLoss"}
+          local = lambda q: q.rsplit("}", 1)[-1].rsplit(":", 1)[-1]
+
+
+          def split_sales(xml):
+              """Sales and operating profit by business line, product or region, from one report."""
+              ctx, out = {}, []
+              for _, el in ET.iterparse(io.BytesIO(xml), events=("end",)):
+                  n = local(el.tag)
+                  if n == "context":
+                      dims = [[local(d.get("dimension", "")), local((d.text or "").strip())] for d in el.iter() if local(d.tag) == "explicitMember"]
+                      p = {local(x.tag): (x.text or "").strip() for x in el.iter() if local(x.tag) in ("startDate", "endDate")}
+                      if dims and len(dims) <= 3 and "startDate" in p:
+                          ctx[el.get("id")] = (p["startDate"], p.get("endDate", ""), dims)
+                      el.clear()
+                  elif n in REV and el.text:
+                      c = el.get("contextRef")
+                      out.append((n, c, el.text.strip()))
+                      el.clear()
+              rows = []
+              for n, c, v in out:
+                  if c in ctx:
+                      try:
+                          rows.append([n, ctx[c][0], ctx[c][1], ctx[c][2], float(v)])
+                      except ValueError:
+                          pass
+              return rows
+
+
+          def last_reports(cik):
+              st, b = get("https://data.sec.gov/submissions/CIK%010d.json" % cik)
+              if st != 200:
+                  return st, {}
+              j = json.loads(b)
+              r = j["filings"]["recent"]
+              got = {"former": [x.get("name") for x in j.get("formerNames", [])][:3], "fye": j.get("fiscalYearEnd"), "sic": j.get("sicDescription")}
+              for i, form in enumerate(r["form"]):
+                  if form in ("10-Q", "10-K") and form not in got:
+                      got[form] = {"acc": r["accessionNumber"][i], "doc": r["primaryDocument"][i], "end": r["reportDate"][i], "filed": r["filingDate"][i]}
+              return 200, got
+
+
+          def one(m):
+              c = {"n": m["n"], "s": m["s"], "i": m["i"], "cik": m["cik"], "err": []}
+              c["st"], c["f"], c["x"] = facts(m["cik"])
+              for old in OLD_CIK.get(m["t"], []):
+                  st, f, _ = facts(old)
+                  c["old"] = {"cik": old, "st": st, "f": f}
+              st, rep = last_reports(m["cik"])
+              c["rep"], c["split"] = rep, {}
+              if st != 200:
+                  c["err"].append("reports list %s" % st)
+              for form in ("10-Q", "10-K"):
+                  r = rep.get(form)
+                  if not r or time.time() - T0 > BUDGET:
+                      continue
+                  url = "https://www.sec.gov/Archives/edgar/data/%d/%s/%s" % (m["cik"], r["acc"].replace("-", ""), re.sub(r"\.htm$", "_htm.xml", r["doc"]))
+                  st, b = get(url, timeout=90)
+                  if st != 200:
+                      c["err"].append("%s file %s" % (form, st))
+                      continue
+                  try:
+                      c["split"][form] = split_sales(b)
+                  except Exception as e:
+                      c["err"].append("%s read %s" % (form, type(e).__name__))
+              return c
+
+
+          def yahoo():
+              """Does Yahoo give this server 10 years of monthly prices? (for the P/E of past years)"""
+              out = {}
+              for t in ("GOOGL", "KO", "XOM", "BRK-B", "NVDA"):
+                  try:
+                      r = urllib.request.urlopen(urllib.request.Request("https://query1.finance.yahoo.com/v8/finance/chart/%s?range=10y&interval=1mo&events=split" % t, headers={"User-Agent": "Mozilla/5.0"}), timeout=20)
+                      j = json.loads(r.read())["chart"]["result"][0]
+                      out[t] = [len(j["timestamp"]), j["indicators"]["quote"][0]["close"][-1], [[s["date"], s["splitRatio"]] for s in j.get("events", {}).get("splits", {}).values()]]
+                  except Exception as e:
+                      out[t] = str(e)[:80]
+                  time.sleep(1)
+              return out
+
+
+          def main():
+              ms, res, n = members(), {}, 0
+              for m in ms:
+                  try:
+                      res[m["t"]] = one(m)
+                  except Exception as e:
+                      res[m["t"]] = {"n": m["n"], "s": m["s"], "cik": m["cik"], "st": "error", "err": ["%s: %s" % (type(e).__name__, str(e)[:120])]}
+                  n += 1
+                  if n % 50 == 0:
+                      print(n, "companies,", round((time.time() - T0) / 60, 1), "min", flush=True)
+              y = yahoo()
+              os.makedirs("reports/ws", exist_ok=True)
+              keys = sorted(res)
+              for p in range(4):                                       # four parts, so no file is too large for GitHub
+                  with gzip.open("reports/ws/part%d.json.gz" % (p + 1), "wt", encoding="utf-8") as f:
+                      json.dump({k: res[k] for k in keys[p::4]}, f, separators=(",", ":"))
+              ok = sum(1 for r in res.values() if r.get("f"))
+              sp = sum(1 for r in res.values() if r.get("split", {}).get("10-Q") or r.get("split", {}).get("10-K"))
+              errs = defaultdict(int)
+              for r in res.values():
+                  for e in r.get("err", []):
+                      errs[e] += 1
+              txt = "# Data trial\n\n%d companies, figures for %d, sales by line for %d, %.0f minutes\n\nYahoo: %s\n\nProblems: %s\n" % (len(res), ok, sp, (time.time() - T0) / 60, json.dumps(y), json.dumps(dict(errs)))
+              with open("reports/ws/README.md", "w") as f:
+                  f.write(txt)
+              print(txt)
+
+
+          if __name__ == "__main__":
+              main()
+          PYEOF
+          python /tmp/ws_try.py
+      - name: Save the result
+        run: |
+          git config user.name "data-trial"
+          git config user.email "actions@users.noreply.github.com"
+          git add reports/ws
+          git commit -m "Data trial result"
+          for i in 1 2 3; do
+            git pull --rebase origin main && git push origin HEAD:main && exit 0
+            sleep 5
+          done
+          exit 1
