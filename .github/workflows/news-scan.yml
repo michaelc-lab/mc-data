@@ -777,6 +777,7 @@ jobs:
               r"class action (alert|deadline)|eligible|how to claim|settlement deadline|net worth|empty packages|sidewalks?|no tire|outage|stolen|theft|thie(f|ves)|whistleblower retaliation|researchers say|rainforest)\b", re.I)
           # company names that are also ordinary words or other people's names: the headline must show that the company is meant
           NAME_CHECK = {
+              "SHEL": (r"oil|gas|lng|energy|fuel|refin|profit|buyback|dividend|shares|north sea|ceo|bp\b", r"shell compan|shell game|bombshell"),
               "INTC": (None, r"\bintel (sharing|with|agenc|officials?|report on|chief|community)|(share|cyber|military|spy|gather|u\.?s\.? )[\w ]{0,14}\bintel\b"),
               "PGR": (r"progressive (corp|insurance)", None), "ETN": (r"\beaton (corp|plc|to|will|says|raises|cuts|reports|shares|stock|buys|agrees)", r"eaton['’]s \d"), "WMB": (r"williams (cos|companies)", None),
               "V": (r"^visa\b|visa inc|visa['’]s|visa,? (and )?mastercard|mastercard|(sues?|against|from|with) visa\b", r"visas\b|visa (holders?|applic\w+|bans?|rules?|program\w*|fees?|waivers?|restrictions?|free|executive|bond|lottery|overstay\w*|policy)|(h-?1b|student|work|travel|tourist|golden|gold card) visa"),
@@ -853,7 +854,7 @@ jobs:
               half = int(NOW.timestamp() // 1800) % 2
               todo = ['(%s) (%s)' % (q, s) for q in ('"Federal Reserve" OR inflation OR "jobs report" OR unemployment', '"US economy" OR tariffs OR recession OR GDP OR "consumer spending"') for s in (SITES_A, SITES_B)]
               todo += ['"%s" (%s)' % (name(m), SITES_A) for i, m in enumerate(top) if first_time or i % 2 == half]
-              todo += ['"%s" (%s)' % (name(m), SITES_B) for i, m in enumerate(top[:30]) if first_time or i % 2 != half]
+              todo += ['"%s" (%s)' % (name(m), SITES_B) for i, m in enumerate(top[:30] + top[100:104]) if first_time or i % 2 != half]
               for q in todo:
                   if time.time() - t0 > budget or GOOGLE_STATE["off"]:
                       break
@@ -865,13 +866,39 @@ jobs:
               return ok, asked, len(todo), items
 
 
+          # the largest companies outside the S&P 500 (new listings, foreign ones): their name in the press
+          PRESS_NAME = {"SPCX": "SpaceX", "ANT": "Anthropic", "TSM": "TSMC", "ASML": "ASML", "NVS": "Novartis", "HSBC": "HSBC", "SHEL": "Shell", "SAP": "SAP", "SHOP": "Shopify", "BABA": "Alibaba",
+                        "ARM": "Arm Holdings", "TTE": "TotalEnergies", "SAN": "Santander", "BUD": "AB InBev", "UL": "Unilever", "UBS": "UBS", "SPOT": "Spotify", "SNY": "Sanofi", "PDD": "PDD Holdings", "NET": "Cloudflare", "SNOW": "Snowflake"}
+
+
+          def big_others(caps, info, members, n=10):
+              """The n largest companies outside the S&P 500, above $100 billion; only the main share of each."""
+              ciks, have, out = {m.get("cik") for m in members}, {m["ticker"] for m in members}, []
+              for t in sorted(caps, key=lambda t: -caps[t]):
+                  name, cik = info.get(t, ("", None))
+                  if caps[t] < 1e11 or len(out) >= n:
+                      break
+                  if t in have or cik in ciks or not cik or not name:
+                      continue
+                  ciks.add(cik)
+                  out.append({"ticker": t, "name": PRESS_NAME.get(t) or clean_name(name), "sector": "", "cik": cik})
+              return out
+
+
           def top_companies(members, n=100):
-              """The n largest S&P 500 companies by market value (one line per company, GOOGL and GOOG together)."""
-              caps = {}
+              """The n largest S&P 500 companies by market value (one line per company, GOOGL and GOOG together), then the largest ones outside it."""
+              caps, info = {}, {}
               try:
                   st, body = fetch("https://raw.githubusercontent.com/michaelc-lab/mc-data/main/data/fundamentals.json", timeout=60)
                   if st == 200:
-                      caps = {t.replace("-", "."): (c.get("mcap") or 0) for t, c in json.loads(body)["companies"].items()}
+                      d = json.loads(body)["companies"]
+                      caps = {t.replace("-", "."): (c.get("mcap") or 0) for t, c in d.items()}
+                      info = {t.replace("-", "."): (c.get("name") or "", c.get("cik")) for t, c in d.items()}
+                  # the values of last night (price x shares); the list above has not been renewed since December 2026
+                  st, body = fetch("https://raw.githubusercontent.com/michaelc-lab/mc-data/main/data/analysis/_values.json", timeout=60)
+                  if st == 200:
+                      for t, v in json.loads(body).items():
+                          caps[t], info[t] = v[0], (v[1], v[2])
               except Exception as e:
                   print("market values:", e)
               if sum(1 for m in members if caps.get(m["ticker"])) < 300:
@@ -883,7 +910,7 @@ jobs:
                   if k not in seen:
                       seen.add(k)
                       out.append(m)
-              return out[:n]
+              return out[:n] + big_others(caps, info, members)
 
 
           class Names:
