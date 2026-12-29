@@ -34,7 +34,7 @@ jobs:
           import xml.etree.ElementTree as ET
           from collections import defaultdict
           from datetime import date, datetime, timezone
-          VERSION = 2                       # raise it when the rules change: every company is then built again
+          VERSION = 3                       # raise it when the rules change: every company is then built again
           UA = os.environ.get("SEC_UA") or "MC-Portfolio personal research admin@mc-portfolio.example"
           T0, LAST = time.time(), [0.0]
           SINCE = "2015-06-30"
@@ -214,6 +214,7 @@ jobs:
           d100=lambda v:('-' if round(v*100)<0 else '')+f'${abs(v)*100:.0f}'
           def names(m):
               if m in CC: return CC[m]
+              if m in LAB: LAB[m]=LAB[m].replace('--','-')
               if m in LAB and len(LAB[m])<=60: return FIX.get(LAB[m],LAB[m])
               s=re.sub(r'(Reportable)?(Operating)?(Business)?Segments?(Member)?$|Member$','',m);s=re.sub(r'(Revenue|Revenues)$','',s)
               s=re.sub(r'(?<=[a-z])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])',' ',s);s=re.sub(r'\bAnd\b','and',s,flags=re.I);s=re.sub(r'(?<=[a-z])and ',' and ',s);s=s.strip();return FIX.get(s,s)
@@ -328,6 +329,8 @@ jobs:
               if sh and sh<1e5 and r['net'] and eps:
                   k=next((k for k in (1e6,1e3) if abs(eps*sh*k-r['net'])<=.15*abs(r['net'])),None);sh=sh*k if k else None;sh0=sh0*k if k and sh0 and sh0<1e5 else None;sh3=sh3*k if k and sh3 and sh3<1e5 else None
               cover=(f.get('dei:EntityCommonStockSharesOutstanding') or [None])[-1]
+              if sh and cover:
+                  k=next((k for k in (1e3,1e6) if .6<cover[2]/(sh*k)<1.7),1);sh=sh*k;sh0=sh0*k if sh0 and .3<sh0*k/sh<3 else (sh0 if k==1 else None);sh3=sh3*k if sh3 and .3<sh3*k/sh<3 else (sh3 if k==1 else None)
               if not sh and eps and cover and o(cover[1])>o(end)-40 and abs(eps*cover[2]-r['net'])<=.1*abs(r['net']): sh=cover[2]
               # per share: checked against profit and number of shares (a split between two reports would mix old and new shares)
               if r['net'] is not None and sh and not(eps is not None and abs(eps*sh-r['net'])<=.15*abs(r['net'])+.02*sh): eps=r['net']/sh
@@ -396,7 +399,7 @@ jobs:
                   dep=last(f,['Deposits'],end);dep0=last(f,['Deposits'],shift(end));eq=r['eq'];eq0=last(f,['StockholdersEquity'],shift(end));roe=r['net']/((eq+eq0)/2) if eq and eq0 else None
                   bk=dict(cost=ne/r['rev'] if ne else None,prov=pv,prov0=pv0,dep=dep,dep0=dep0,roe=roe,eq=eq,assets=last(f,['Assets'],end),nii=r['nii'],nii0=r['nii0'],fee=r['nonii'],fee0=r['nonii0'])
                   if pv and pv0 and abs(pv/pv0-1)>=.2: add(86,'It set aside '+('more' if pv>pv0 else 'less')+' for bad loans',f"{B(pv)} in the last 12 months, against {B(pv0)} a year earlier.")
-                  if r['nonii'] and r['nonii0'] and abs(r['nonii']/r['nonii0']-1)>=.1: d=r['nonii']/r['nonii0']-1;add(77,f"Income from fees and trading {'up' if d>0 else 'down'} {P(d)}",f"{B(r['nonii'])} in the last 12 months. Income from interest changed {P(r['nii']/r['nii0']-1)}.")
+                  if r['nonii'] and r['nonii0'] and abs(r['nonii']/r['nonii0']-1)>=.1: d=r['nonii']/r['nonii0']-1;add(77,f"Income from fees and trading {'up' if d>0 else 'down'} {P(d)}",f"{B(r['nonii'])} in the last 12 months."+(f" Income from interest changed {P(r['nii']/r['nii0']-1)}." if r['nii'] and r['nii0'] else ''))
                   if roe and abs(roe)>=.005: add(72,f"It {'made' if roe>0 else 'lost'} ${abs(roe)*100:.0f} for every $100 of its owners' money",'This is called return on equity, the usual way to compare banks.')
                   if dep and dep0 and abs(dep/dep0-1)>=.05: add(68,f"Deposits {'up' if dep>dep0 else 'down'} {P(dep/dep0-1)}",f"Customers keep {B(dep)} in the bank.")
               ck=checks(r,f,L,yo,fcf,cash,debt,sh,sh0,op,bank,bk,core)
@@ -458,7 +461,12 @@ jobs:
               if shares:
                   e = max(shares)
                   totals["dei:EntityCommonStockSharesOutstanding"] = [["", e, shares[e].get("[]") or sum(shares[e].values()), form, filed]]
-              return rows, totals, {re.sub(r'[-/ ]', '.', t.upper()): name[c] for c, t in sym.items() if c in name}
+              titles = {}
+              for c, t in sym.items():                            # the rights of a common share are often listed under the same ticker: the share itself counts
+                  k = re.sub(r'[-/ ]', '.', t.upper())
+                  if c in name and not (k in titles and is_stock(k, titles)):
+                      titles[k] = name[c]
+              return rows, totals, titles
 
 
           def read_labels(xml):
@@ -501,14 +509,14 @@ jobs:
               return 200, got
 
 
-          def is_stock(t, titles, sp=False):
+          def is_stock(t, titles, sp=False, ours=None):
               """The cover page of the report says what each ticker is. A preferred share, a note or a warrant is not the company's stock: no page."""
               x = titles.get(t)
               if sp:
                   return True
               if x is None:                                       # not on the cover: only when no other ticker is the stock there
-                  return not any(is_stock(k, titles) for k in titles)
-              return bool(re.match(r"^(class \w+ |series \w+ |subordinate \w+ )*(common|ordinary)", x, re.I)) or not re.search(r"preferred|preference|\bnotes?\b|debenture|warrant|\brights?\b|\bbonds?\b|tangible|corporate unit|consisting|junior|depositary shares.*(1/|interest)|\d%", x, re.I)
+                  return not any(is_stock(k, titles) for k in titles if ours is None or k in ours)      # a new ticker after a change: the old one is gone
+              return bool(re.match(r"^(class \w+ |series \w+ |subordinate \w+ )*(common|ordinary)", x, re.I)) or not re.search(r"preferred|preference|\bnotes?\b|debenture|warrant|\brights?\b|\bbonds?\b|tangible|corporate unit|consisting|junior|^depositary shares|depositary shares.*(1/|interest)|\d%", x, re.I)
 
 
           def collect(m, rep):
@@ -668,6 +676,7 @@ jobs:
           def main():
               os.makedirs(OUT, exist_ok=True)
               ms, state = universe(), load(OUT + "/_state.json", {})
+              ours = {m["t"] for m in ms}
               if len(ms) < 1000:
                   raise SystemExit("the company list is too short: %d" % len(ms))
               n, bad, made, by = collections.Counter(), [], {}, {}
@@ -694,7 +703,7 @@ jobs:
                           b = analyse(m, rep) if "10-Q" in rep or "10-K" in rep else None
                           by[m["cik"]] = (rep, b)
                       path = "%s/%s.json" % (OUT, m["t"])
-                      if b and not is_stock(m["t"], b["titles"], m.get("sp")):
+                      if b and not is_stock(m["t"], b["titles"], m.get("sp"), ours):
                           n["not the stock itself (preferred shares, notes)"] += 1
                           b = None
                       if not b:
