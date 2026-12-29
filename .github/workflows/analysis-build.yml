@@ -34,7 +34,7 @@ jobs:
           import xml.etree.ElementTree as ET
           from collections import defaultdict
           from datetime import date, datetime, timezone
-          VERSION = 1                       # raise it when the rules change: every company is then built again
+          VERSION = 2                       # raise it when the rules change: every company is then built again
           UA = os.environ.get("SEC_UA") or "MC-Portfolio personal research admin@mc-portfolio.example"
           T0, LAST = time.time(), [0.0]
           SINCE = "2015-06-30"
@@ -205,11 +205,12 @@ jobs:
               if (r['op'] is None or r.get('opd')) and r['costs'] is not None and r['rev'] is not None and r['s']!='Financials': r['op']=r['rev']-r['costs'];r['opd']=1
               if r['op'] is None and r['pretax'] is not None and r['intx'] is not None and r['s']!='Financials': r['ebit']=r['pretax']+r['intx']
               return r
-          B=lambda v:('-' if v<0 else '')+('$%.2f trillion'%(abs(v)/1e12) if abs(v)>=1e12 else '$%.0f billion'%(abs(v)/1e9) if abs(v)>=1e10 else '$%.1f billion'%(abs(v)/1e9) if abs(v)>=1e9 else '$%.0f million'%(abs(v)/1e6))
+          B=lambda v:('-' if v<0 else '')+('$%.2f trillion'%(abs(v)/1e12) if abs(v)>=1e12 else '$%.0f billion'%(abs(v)/1e9) if abs(v)>=1e10 else '$%.1f billion'%(abs(v)/1e9) if abs(v)>=1e9 else '$%.0f million'%(abs(v)/1e6) if abs(v)>=9.95e6 else '$%.1f million'%(abs(v)/1e6) if abs(v)>=9.5e5 else '$'+format(int(round(abs(v),-3)),',') if abs(v)>=500 else '$0')
           P=lambda x,d=0:('%.*f'%(d,abs(x)*100))+'%'
           CC=dict(US='United States',CN='China',TW='Taiwan',SG='Singapore',JP='Japan',KR='South Korea',GB='United Kingdom',DE='Germany',CA='Canada',IE='Ireland',FR='France',IN='India',MX='Mexico',BR='Brazil',IL='Israel',AU='Australia',NL='Netherlands',CH='Switzerland',HK='Hong Kong',IT='Italy',MY='Malaysia')
           FIX={'Non Us':'Outside the United States','Non-US':'Outside the United States','Non-U.S.':'Outside the United States','A.Pacific':'Asia Pacific','Europe Middle East Africa':'Europe, Middle East and Africa','You Tube Advertising':'YouTube ads','Google Search Other':'Google Search and other','Subscriptions Platforms and Devices':'Subscriptions, platforms and devices','Google Network':'Ads on other sites (Google Network)','Consumer Community Banking':'Consumer and community banking','Asset and Wealth Management':'Asset and wealth management','Commercial and Investment Bank':'Commercial and investment bank','Concentrate Operations':'Concentrates and syrups','Finished Product Operations':'Finished drinks','China Including Hong Kong':'China and Hong Kong','Other Countries':'Other countries'}
           LAB={}
+          left=lambda v:'Less than $1' if 0<v<.005 else f'${v*100:.0f}'
           d100=lambda v:('-' if round(v*100)<0 else '')+f'${abs(v)*100:.0f}'
           def names(m):
               if m in CC: return CC[m]
@@ -309,8 +310,9 @@ jobs:
               for e in qs[-4:]:
                   p=[x for x in qs if abs(o(x)-o(e)+364)<=9]
                   if p and q[p[-1]]>0: yo.append([e,q[e]/q[p[-1]]-1])
+              if not r['rev'] or r['rev']<=0: return {}
               g=r['rev']/r['rev0']-1 if r['rev'] and r['rev0'] else None
-              ry=yearly(f,C['rev'],True);oy=yearly(f,C['op']);ny=yearly(f,C['net']);cy=yearly(f,C['ocf']);xy=yearly(f,C['capex'])
+              ry={e:v for e,v in yearly(f,C['rev'],True).items() if v>0};oy=yearly(f,C['op']);ny=yearly(f,C['net']);cy=yearly(f,C['ocf']);xy=yearly(f,C['capex'])
               ny={e:v for e,v in ny.items() if e in ry};L=lines(t,f,end)
               eps=r['eps'];op=r['op'] if r['op'] is not None else r.get('ebit');op0=r['op0'] if r['op0'] is not None else (r['rev0']-r['costs0'] if r.get('opd') and r['costs0'] is not None and r['rev0'] is not None else r['pretax0']+r['intx0'] if r['op'] is None and r['pretax0'] is not None and r['intx0'] is not None else None);sh=ttmsh(f,end);sh0=ttmsh(f,end,1);sh3=ttmsh(f,end,3)
               fcf=r['ocf']-r['capex'] if r['ocf'] is not None and r['capex'] is not None and not bank else None
@@ -323,6 +325,10 @@ jobs:
               if debt is None and not bank and no_debt(c,f,end): debt=r['debt']=0
               fy=max(ry) if ry else None;debt0=last(f,['LongTermDebtNoncurrent','LongTermDebtAndCapitalLeaseObligations','LongTermDebt'],fy) if fy else None
               m=op/r['rev'] if op is not None and r['rev'] and not bank else None;m0=op0/r['rev0'] if op0 is not None and r['rev0'] and not bank else None
+              if sh and sh<1e5 and r['net'] and eps:
+                  k=next((k for k in (1e6,1e3) if abs(eps*sh*k-r['net'])<=.15*abs(r['net'])),None);sh=sh*k if k else None;sh0=sh0*k if k and sh0 and sh0<1e5 else None;sh3=sh3*k if k and sh3 and sh3<1e5 else None
+              cover=(f.get('dei:EntityCommonStockSharesOutstanding') or [None])[-1]
+              if not sh and eps and cover and o(cover[1])>o(end)-40 and abs(eps*cover[2]-r['net'])<=.1*abs(r['net']): sh=cover[2]
               # per share: checked against profit and number of shares (a split between two reports would mix old and new shares)
               if r['net'] is not None and sh and not(eps is not None and abs(eps*sh-r['net'])<=.15*abs(r['net'])+.02*sh): eps=r['net']/sh
               # a split since the last yearly report (its shares are the old ones): the sum of old and new profit per share would be wrong
@@ -363,11 +369,11 @@ jobs:
                   elif fcf>1.5*fcf0 and fcf-fcf0>.02*r['rev']: add(77,'Much more cash is left over',f"{B(fcf)} in the last 12 months, against {B(fcf0)} a year earlier.")
                   if r['capex']>1.4*r['capex0'] and r['capex']>.05*r['rev']: add(79,'Investment spending jumped',f"{B(r['capex'])} in the last 12 months, up {P(r['capex']/r['capex0']-1)}.")
               if m is not None and m<0 and m0 is not None and op<-.03*r['rev']: add(83,'The business itself loses money',f"An operating loss of {B(-op)} in the last 12 months"+(f", against a profit of {B(op0)} a year earlier." if op0>0 else f". A year earlier the loss was {B(-op0)}."))
-              elif m is not None and m0 is not None and abs(m-m0)>=.03 and m>=0: add(75+min(8,abs(m-m0)*60),'It keeps more of every sale' if m>m0 else 'It keeps less of every sale',f"${m*100:.0f} of every $100 is left as operating profit, against ${m0*100:.0f} a year earlier." if m0>=0 else f"${m*100:.0f} of every $100 is left as operating profit. A year earlier the business lost money.")
+              elif m is not None and m0 is not None and abs(m-m0)>=.03 and m>=0: add(75+min(8,abs(m-m0)*60),'It keeps more of every sale' if m>m0 else 'It keeps less of every sale',f"{left(m)} of every $100 is left as operating profit, against {d100(m0)} a year earlier." if m0>=0 else f"{left(m)} of every $100 is left as operating profit. A year earlier the business lost money.")
               my=[oy[k]/ry[k] for k in list(ry)[-5:] if k in oy]
               if m is not None and len(my)==5 and m>0:
-                  if m>max(my)+.005: add(64,'It keeps more of every sale than in any of the last five years',(f"${m*100:.0f} of every $100 is left as operating profit." if m>0 else f"The business lost ${-m*100:.0f} on every $100 of sales.")+f" The five years ranged from {d100(min(my))} to {d100(max(my))}.")
-                  if m<min(my)-.005: add(73,'It keeps less of every sale than in any of the last five years',(f"${m*100:.0f} of every $100 is left as operating profit." if m>0 else f"The business lost ${-m*100:.0f} on every $100 of sales.")+f" The five years ranged from {d100(min(my))} to {d100(max(my))}.")
+                  if m>max(my)+.005: add(64,'It keeps more of every sale than in any of the last five years',(f"{left(m)} of every $100 is left as operating profit." if m>0 else f"The business lost {left(-m)[0].lower()+left(-m)[1:]} on every $100 of sales.")+f" The five years ranged from {d100(min(my))} to {d100(max(my))}.")
+                  if m<min(my)-.005: add(73,'It keeps less of every sale than in any of the last five years',(f"{left(m)} of every $100 is left as operating profit." if m>0 else f"The business lost {left(-m)[0].lower()+left(-m)[1:]} on every $100 of sales.")+f" The five years ranged from {d100(min(my))} to {d100(max(my))}.")
               if sh and sh0:
                   d=sh/sh0-1
                   if .03<=d<.6: add(81,'There are more shares than a year ago',f"Up {P(d,1)}, so every share owns a smaller part of the company.")
@@ -391,7 +397,7 @@ jobs:
                   bk=dict(cost=ne/r['rev'] if ne else None,prov=pv,prov0=pv0,dep=dep,dep0=dep0,roe=roe,eq=eq,assets=last(f,['Assets'],end),nii=r['nii'],nii0=r['nii0'],fee=r['nonii'],fee0=r['nonii0'])
                   if pv and pv0 and abs(pv/pv0-1)>=.2: add(86,'It set aside '+('more' if pv>pv0 else 'less')+' for bad loans',f"{B(pv)} in the last 12 months, against {B(pv0)} a year earlier.")
                   if r['nonii'] and r['nonii0'] and abs(r['nonii']/r['nonii0']-1)>=.1: d=r['nonii']/r['nonii0']-1;add(77,f"Income from fees and trading {'up' if d>0 else 'down'} {P(d)}",f"{B(r['nonii'])} in the last 12 months. Income from interest changed {P(r['nii']/r['nii0']-1)}.")
-                  if roe: add(72,f"It made ${roe*100:.0f} for every $100 of its owners' money",'This is called return on equity, the usual way to compare banks.')
+                  if roe and abs(roe)>=.005: add(72,f"It {'made' if roe>0 else 'lost'} ${abs(roe)*100:.0f} for every $100 of its owners' money",'This is called return on equity, the usual way to compare banks.')
                   if dep and dep0 and abs(dep/dep0-1)>=.05: add(68,f"Deposits {'up' if dep>dep0 else 'down'} {P(dep/dep0-1)}",f"Customers keep {B(dep)} in the bank.")
               ck=checks(r,f,L,yo,fcf,cash,debt,sh,sh0,op,bank,bk,core)
               facts.sort(key=lambda x:-x['w']);seen=set();keep=[]
@@ -416,7 +422,7 @@ jobs:
 
 
           def read_report(xml, form, filed):
-              ctx, out, totals, want, usd = {}, [], defaultdict(list), set(TAGS), set()
+              ctx, out, totals, want, usd, name, sym = {}, [], defaultdict(list), set(TAGS), set(), {}, {}
               for _, el in ET.iterparse(io.BytesIO(xml), events=("end",)):
                   n = local(el.tag)
                   if n == "context":
@@ -427,6 +433,9 @@ jobs:
                   elif n == "unit":
                       if [local((x.text or "").strip()) for x in el.iter() if local(x.tag) == "measure"][:1] in (["USD"], ["shares"], ["pure"]):
                           usd.add(el.get("id"))
+                      el.clear()
+                  elif n in ("TradingSymbol", "Security12bTitle") and el.text:
+                      (sym if n == "TradingSymbol" else name)[el.get("contextRef")] = el.text.strip()
                       el.clear()
                   elif (n in want or n == "EntityCommonStockSharesOutstanding") and el.text and el.get("contextRef"):
                       out.append((n, el.get("contextRef"), el.text.strip(), el.get("unitRef")))
@@ -449,7 +458,7 @@ jobs:
               if shares:
                   e = max(shares)
                   totals["dei:EntityCommonStockSharesOutstanding"] = [["", e, shares[e].get("[]") or sum(shares[e].values()), form, filed]]
-              return rows, totals
+              return rows, totals, {re.sub(r'[-/ ]', '.', t.upper()): name[c] for c, t in sym.items() if c in name}
 
 
           def read_labels(xml):
@@ -492,9 +501,19 @@ jobs:
               return 200, got
 
 
+          def is_stock(t, titles, sp=False):
+              """The cover page of the report says what each ticker is. A preferred share, a note or a warrant is not the company's stock: no page."""
+              x = titles.get(t)
+              if sp:
+                  return True
+              if x is None:                                       # not on the cover: only when no other ticker is the stock there
+                  return not any(is_stock(k, titles) for k in titles)
+              return bool(re.match(r"^(class \w+ |series \w+ |subordinate \w+ )*(common|ordinary)", x, re.I)) or not re.search(r"preferred|preference|\bnotes?\b|debenture|warrant|\brights?\b|\bbonds?\b|tangible|corporate unit|consisting|junior|depositary shares.*(1/|interest)|\d%", x, re.I)
+
+
           def collect(m, rep):
               """Everything about one company, in the form the rules read."""
-              c = {"n": m["n"], "s": m.get("s") or "", "i": m.get("i") or "", "rep": rep, "split": {}, "lab": {}}
+              c = {"n": m["n"], "s": m.get("s") or "", "i": m.get("i") or "", "rep": rep, "split": {}, "lab": {}, "titles": {}}
               st, c["f"], c["x"] = facts(m["cik"])
               if st != 200:
                   return None
@@ -512,9 +531,11 @@ jobs:
                   if st != 200:
                       continue
                   try:
-                      c["split"][form], totals = read_report(b, form, r["filed"])
+                      c["split"][form], totals, titles = read_report(b, form, r["filed"])
                   except ET.ParseError:
                       continue
+                  if titles and (r["end"] == newest or not c["titles"]):
+                      c["titles"] = titles
                   for tag, rows in totals.items():                # the SEC summary can be months behind the report itself
                       have = {(x[0], x[1]) for x in c["f"].get(tag, [])}
                       add = {(x[0], x[1]): x for x in rows if (x[0], x[1]) not in have}
@@ -536,6 +557,11 @@ jobs:
           YA = {"fails": 0}
 
 
+          def real_split(n, d):
+              """A spin-off is listed as an odd "split" (1118:1000): the price changes, the number of shares does not."""
+              return n == int(n) and d == int(d) and 0 < min(n, d) <= 10
+
+
           def yahoo(t):
               if YA["fails"] >= 6:
                   return None
@@ -544,7 +570,7 @@ jobs:
                   j = json.loads(r.read())["chart"]["result"][0]
                   YA["fails"] = 0
                   px = {datetime.fromtimestamp(a + 43200, timezone.utc).strftime("%Y-%m"): b for a, b in zip(j["timestamp"], j["indicators"]["quote"][0]["close"]) if b}
-                  sp = [[datetime.fromtimestamp(s["date"], timezone.utc).strftime("%Y-%m-%d"), s["numerator"] / s["denominator"]] for s in (j.get("events") or {}).get("splits", {}).values()]
+                  sp = [[datetime.fromtimestamp(s["date"], timezone.utc).strftime("%Y-%m-%d"), s["numerator"] / s["denominator"], real_split(s["numerator"], s["denominator"])] for s in (j.get("events") or {}).get("splits", {}).values()]
                   return {"px": px, "sp": sp, "cur": j["meta"].get("currency")}
               except urllib.error.HTTPError as e:
                   YA["fails"] += e.code != 404
@@ -565,7 +591,7 @@ jobs:
                           eps.setdefault(x[1], x)
               for e in sorted(eps)[-5:]:
                   k = 1
-                  for d, ratio in y["sp"]:
+                  for d, ratio, *_ in y["sp"]:
                       if d > eps[e][4]:
                           k *= ratio
                   v, p = eps[e][2] / k, y["px"].get(date.fromordinal(o(e) - 7).isoformat()[:7])   # a year that ends on January 1: the price at the end of December
@@ -599,7 +625,7 @@ jobs:
               for f in b["facts"]:                                # numbers that round to nothing are said in words
                   f["s"] = re.sub(r"(Sales|Income) (grew|fell) 0%", lambda x: x[1] + (" were" if x[1] == "Sales" else " was") + " almost unchanged", f["s"])
                   f["s"] = re.sub(r"(sales|income) (up|down) 0%", r"\1 almost unchanged", f["s"]).replace("they fell 0%", "they were almost unchanged").replace("they grew 0%", "they were almost unchanged").replace("growth of 0%", "no growth").replace("against 0% ", "against no growth ").replace("$0 million", "Almost nothing" if f["s"].startswith("$0 million") else "almost nothing")
-              b["f"] = merged(c)
+              b["f"], b["titles"] = merged(c), c.get("titles") or {}
               return b
 
 
@@ -668,18 +694,21 @@ jobs:
                           b = analyse(m, rep) if "10-Q" in rep or "10-K" in rep else None
                           by[m["cik"]] = (rep, b)
                       path = "%s/%s.json" % (OUT, m["t"])
+                      if b and not is_stock(m["t"], b["titles"], m.get("sp")):
+                          n["not the stock itself (preferred shares, notes)"] += 1
+                          b = None
                       if not b:
                           state[m["t"]] = {"key": key, "ok": 0}
-                          n["figures not enough"] += 1
+                          n["figures not enough"] += m["cik"] in by and not by[m["cik"]][1]
                           if os.path.exists(path):
                               os.remove(path)
                           continue
                       y = yahoo(m["t"])
-                      doc = {k: v for k, v in b.items() if k != "f"}
+                      doc = {k: v for k, v in b.items() if k not in ("f", "titles")}
                       doc.update(t=m["t"], n=m["n"], i=m["i"] or b["i"], ni=m.get("ni", ""), v=VERSION)
                       if y and y.get("px") and y.get("cur") == "USD":
                           doc["pe5"] = past_pe(b["f"], y)
-                          late = [r for d, r in y["sp"] if d > doc["filed"]]      # a split after the last report
+                          late = [r for d, r, *real in y["sp"] if d > doc["filed"] and real != [False]]      # a split after the last report
                           for r in late:
                               for k in ("sh", "sh0", "so"):
                                   doc[k] = doc[k] * r if doc.get(k) else doc.get(k)

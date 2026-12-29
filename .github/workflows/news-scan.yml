@@ -740,7 +740,8 @@ jobs:
 
 
           # ── the News page (Dec 27 2026): the big stories about the 100 largest companies and the US economy, from real newsrooms only ──
-          STORY_HOURS = 120        # a story stays up to 5 days
+          STORY_HOURS = 120        # the News page: a story stays up to 5 days
+          COMPANY_HOURS = 336      # the page of one company: its big stories of the last 14 days (2 newsrooms or more)
           NEWSROOMS = [(re.compile(rx, re.I), name) for rx, name in [
               (r"^(www\.)?reuters(\.com)?$", "Reuters"), (r"^bloomberg(\.com|( news)?)?$", "Bloomberg"), (r"^cnbc(\.com)?$", "CNBC"), (r"^(ap|ap news|apnews\.com|(the )?associated press)$", "AP"),
               (r"^(wsj|wsj\.com|(the )?wall street journal)$", "The Wall Street Journal"), (r"^(ft|ft\.com|(the )?financial times)$", "Financial Times"), (r"^barron['’]?s(\.com)?$", "Barron's"),
@@ -935,8 +936,8 @@ jobs:
 
 
           def pick_stories(items, names, prev=None):
-              """items: [{title, url, time, source}] → (company stories, economy stories). prev: the same lists of the last run, so a story stays for 5 days."""
-              cutoff, found, seen = NOW - timedelta(hours=STORY_HOURS), [], set()
+              """items: [{title, url, time, source}] → (company stories, economy stories). prev: the same lists of the last run, so a story stays for 5 days (a big company story for 14)."""
+              cutoff, found, seen = NOW - timedelta(hours=COMPANY_HOURS), [], set()
               pool = [{"title": r["headline"], "url": r["url"], "time": datetime.fromisoformat(r["time"]), "source": r["source"]} for s in (prev or []) for r in s.get("reports", [])]
               for s in list(items) + pool:
                   src, title, tm = newsroom(s.get("source")), re.sub(r"^(exclusive|update \d)\s*[|:-]\s*", "", (s.get("title") or "").strip(), flags=re.I), s.get("time")
@@ -947,7 +948,7 @@ jobs:
                       continue
                   seen.add((src, norm_title(title)))
                   t = company_story(title, names)
-                  if not t and economy_story(title):
+                  if not t and tm >= NOW - timedelta(hours=STORY_HOURS) and economy_story(title):
                       t = "ECONOMY"
                   if t:
                       found.append({"t": t, "headline": title, "url": s.get("url") or "", "source": src, "time": tm})
@@ -978,12 +979,19 @@ jobs:
                       subject = any(names.find(" ".join(r["headline"].split()[:4])) == [g["t"]] for r in g["list"])
                       company.append(dict(out, ticker=g["t"], name=m["name"], sector=m.get("sector", ""), subject=subject))
               weight = lambda s: s["sourceCount"] * (1 if s.get("subject", True) else 0.6) * 0.5 ** ((NOW - datetime.fromisoformat(s["time"])).total_seconds() / 86400)
-              per, out = {}, []
+              per, out, line = {}, [], NOW - timedelta(hours=STORY_HOURS)
+              past = [s for s in company if datetime.fromisoformat(s["time"]) < line and s["sourceCount"] >= 2]
+              company = [s for s in company if datetime.fromisoformat(s["time"]) >= line]
               for s in sorted(company, key=weight, reverse=True):      # at most 6 stories about one company
                   per[s["ticker"]] = per.get(s["ticker"], 0) + 1
                   if per[s["ticker"]] <= 6:
                       out.append(s)
-              return out[:120], sorted(economy, key=weight, reverse=True)[:30]
+              out, older = out[:120], {}
+              for s in sorted(past, key=lambda s: s["sourceCount"], reverse=True):      # older ones, only for the company's own page
+                  older[s["ticker"]] = older.get(s["ticker"], 0) + 1
+                  if older[s["ticker"]] <= 5:
+                      out.append(s)
+              return out[:420], sorted(economy, key=weight, reverse=True)[:30]
 
 
           # ── main ─────────────────────────────────────────────────────────────────────────────────────────────────────────
