@@ -34,7 +34,7 @@ jobs:
           import xml.etree.ElementTree as ET
           from collections import defaultdict
           from datetime import date, datetime, timezone
-          VERSION = 6                       # raise it when the rules change: every company is then built again
+          VERSION = 7                       # raise it when the rules change: every company is then built again
           UA = os.environ.get("SEC_UA") or "MC-Portfolio personal research admin@mc-portfolio.example"
           T0, LAST = time.time(), [0.0]
           SINCE = "2015-06-30"
@@ -51,7 +51,7 @@ jobs:
           PaymentsForRepurchaseOfCommonStock PaymentsOfDividends PaymentsOfDividendsCommonStock ShareBasedCompensation DepreciationDepletionAndAmortization DepreciationAmortizationAndAccretionNet Depreciation
           ResearchAndDevelopmentExpense RestructuringCharges GoodwillImpairmentLoss AssetImpairmentCharges ProvisionForLoanLeaseAndOtherLosses ProvisionForCreditLosses PremiumsEarnedNet PolicyholderBenefitsAndClaimsIncurredNet BenefitsLossesAndExpenses
           CashAndCashEquivalentsAtCarryingValue CashCashEquivalentsRestrictedCashAndRestrictedCashEquivalents CashCashEquivalentsAndShortTermInvestments ShortTermInvestments MarketableSecuritiesCurrent MarketableSecuritiesNoncurrent AvailableForSaleSecuritiesDebtSecuritiesCurrent
-          LongTermDebt LongTermDebtNoncurrent LongTermDebtCurrent DebtCurrent ShortTermBorrowings CommercialPaper LongTermDebtAndCapitalLeaseObligations LongTermDebtAndCapitalLeaseObligationsCurrent LongTermDebtAndCapitalLeaseObligationsIncludingCurrentMaturities PaymentsToAcquireOtherProductiveAssets PaymentsToAcquireOilAndGasPropertyAndEquipment PaymentsToAcquireMachineryAndEquipment UnsecuredDebt SecuredDebt ConvertibleNotesPayable ConvertibleLongTermNotesPayable NotesPayable SeniorNotes DebtInstrumentCarryingAmount
+          LongTermDebt LongTermDebtNoncurrent LongTermDebtCurrent DebtCurrent ShortTermBorrowings CommercialPaper LongTermDebtAndCapitalLeaseObligations LongTermDebtAndCapitalLeaseObligationsCurrent LongTermDebtAndCapitalLeaseObligationsIncludingCurrentMaturities PaymentsToAcquireOtherProductiveAssets PaymentsToAcquireOilAndGasPropertyAndEquipment PaymentsToAcquireMachineryAndEquipment UnsecuredDebt SecuredDebt ConvertibleNotesPayable ConvertibleLongTermNotesPayable NotesPayable SeniorNotes DebtInstrumentCarryingAmount LongTermNotesPayable LongTermNotesAndLoans NotesPayableNoncurrent SeniorLongTermNotes LongTermLoansPayable OtherLongTermDebtNoncurrent DebtLongtermAndShorttermCombinedAmount DebtAndCapitalLeaseObligations LoansPayable LongTermLineOfCredit BusinessCombinationProFormaInformationRevenueOfAcquireeSinceAcquisitionDateActual
           Assets AssetsCurrent Liabilities LiabilitiesCurrent StockholdersEquity StockholdersEquityIncludingPortionAttributableToNoncontrollingInterest InventoryNet AccountsReceivableNetCurrent Goodwill Deposits LoansAndLeasesReceivableNetReportedAmount StockholdersEquityNoteStockSplitConversionRatio1""".split()
           OTHER = re.compile(r"Revenue|OperatingIncome|CapitalExpend|PaymentsToAcquire.*(Property|Equipment|Productive)|LongTermDebt|NetCashProvidedByUsedInOperating|Repurchase")
           # a new parent company starts with an empty record: its history sits under the old number
@@ -208,12 +208,24 @@ jobs:
               return r
           B=lambda v:('-' if v<0 else '')+('$%.2f trillion'%(abs(v)/1e12) if abs(v)>=1e12 else '$%.0f billion'%(abs(v)/1e9) if abs(v)>=1e10 else '$%.1f billion'%(abs(v)/1e9) if abs(v)>=1e9 else '$%.0f million'%(abs(v)/1e6) if abs(v)>=9.95e6 else '$%.1f million'%(abs(v)/1e6) if abs(v)>=9.5e5 else '$'+format(int(round(abs(v),-3)),',') if abs(v)>=500 else '$0')
           P=lambda x,d=0:('%.*f'%(d,abs(x)*100))+'%'
-          CC=dict(US='United States',CN='China',TW='Taiwan',SG='Singapore',JP='Japan',KR='South Korea',GB='United Kingdom',DE='Germany',CA='Canada',IE='Ireland',FR='France',IN='India',MX='Mexico',BR='Brazil',IL='Israel',AU='Australia',NL='Netherlands',CH='Switzerland',HK='Hong Kong',IT='Italy',MY='Malaysia')
+          CC=dict(US='United States',CN='China',TW='Taiwan',SG='Singapore',JP='Japan',KR='South Korea',GB='United Kingdom',DE='Germany',CA='Canada',IE='Ireland',FR='France',IN='India',MX='Mexico',BR='Brazil',IL='Israel',AU='Australia',NL='Netherlands',CH='Switzerland',HK='Hong Kong',IT='Italy',MY='Malaysia',ES='Spain',SE='Sweden',NO='Norway',DK='Denmark',FI='Finland',BE='Belgium',AT='Austria',PL='Poland',PT='Portugal',TR='Turkey',AE='United Arab Emirates',SA='Saudi Arabia',ZA='South Africa',TH='Thailand',VN='Vietnam',PH='Philippines',ID='Indonesia',NZ='New Zealand',AR='Argentina',CL='Chile',CO='Colombia',PE='Peru',PR='Puerto Rico')
           FIX={'Country Of Domicile':'Its home country','Non Us':'Outside the United States','Non-US':'Outside the United States','Non-U.S.':'Outside the United States','A.Pacific':'Asia Pacific','Europe Middle East Africa':'Europe, Middle East and Africa','You Tube Advertising':'YouTube ads','Google Search Other':'Google Search and other','Subscriptions Platforms and Devices':'Subscriptions, platforms and devices','Google Network':'Ads on other sites (Google Network)','Consumer Community Banking':'Consumer and community banking','Asset and Wealth Management':'Asset and wealth management','Commercial and Investment Bank':'Commercial and investment bank','Concentrate Operations':'Concentrates and syrups','Finished Product Operations':'Finished drinks','China Including Hong Kong':'China and Hong Kong','Other Countries':'Other countries'}
           LAB={}
+          # lines written as initials: the regions, and the lines of large companies whose meaning is certain. Anything else in initials is not shown as a name.
+          WORDS={'EMEA':'Europe, Middle East and Africa','EMENA':'Europe, Middle East and North Africa','APAC':'Asia Pacific','APJ':'Asia Pacific and Japan','APJC':'Asia Pacific, Japan and China','LATAM':'Latin America','AMER':'Americas','LAC':'Latin America and the Caribbean','ROW':'Rest of the world','NGL':'Natural gas liquids','AWS':'Amazon Web Services (AWS)'}
+          LINES={'KDP':{'LRB':'Refreshment beverages'},'JBHT':{'JBI':'Intermodal','DCS':'Dedicated contract services','ICS':'Integrated capacity solutions','JBT':'Truckload','FMS':'Final mile services'},'IP':{'PS NA':'Packaging, North America','PS EMEA':'Packaging, Europe, Middle East and Africa'},'STE':{'AST':'Applied sterilization technologies'},'CAH':{'GMPD':'Medical products and distribution'},'ZBRA':{'CF':'Connected frontline','AVA':'Asset visibility and automation'},'VTR':{'SHOP':'Senior housing it operates','OM&R':'Outpatient medical and research','NNN':'Properties leased to others'},'IDXX':{'CAG':'Companion animals'},'ON':{'PSG':'Power chips','AMG':'Analog and mixed-signal chips','ISG':'Image sensors'},'GM':{'GMNA':'North America','GMI':'International'},'KEYS':{'CSG':'Communications solutions','EISG':'Electronic industrial solutions'},'AXP':{'USCS':'U.S. consumer services','CS':'Commercial services','ICS':'International card services','GMNS':'Merchant and network services'},'LMT':{'RMS':'Rotary and mission systems','MFC':'Missiles and fire control'},'MCO':{'MIS':'Credit ratings'},'QCOM':{'QCT':'Chips','QTL':'Technology licensing'},'BKR':{'OFSE':'Oilfield services and equipment','IET':'Industrial and energy technology'},'NEE':{'FPL':'Florida Power & Light','NEER':'NextEra Energy Resources'},'TRMB':{'AECO':'Architects, engineers and builders'},'GEHC':{'PCS':'Patient care solutions'},'CRL':{'DSA':'Discovery and safety assessment','RMS':'Research models and services'}}
+          KNOWN_WORDS={'DRAM','NAND','COVID','UGG','HOKA','IMG','SYGMA','UFC','WWE','ESPN','CNN','HBO','NBA','NFL','IT','TV','PC','US','USA','UK','HIV','LNG','AI','GPU','CPU','ATM','RV','SUV','DNA','GHOST','VISA','IBM','SAP','UAE','CO2','OTC','OEM','MRNA','QNX','HCV','FX','SPOT','CORPORATE','OTHER','GLOBAL','DATA','RIM','AND'}
+          def initials(s):
+              """True for a name nobody outside the company understands: LRB, CSD, PS NA."""
+              if re.search(r'[a-z]{3}',s): return False
+              w=[x for x in re.findall(r'[A-Z][A-Z&]*[A-Z]',s) if x not in KNOWN_WORDS]
+              return any(len(x)<=4 or len(x)<=6 and not re.search('[AEIOUY]',x) for x in w)
           left=lambda v:'Less than $1' if 0<v<.005 else f'${v*100:.0f}'
           d100=lambda v:('-' if round(v*100)<0 else '')+f'${abs(v)*100:.0f}'
           def names(m):
+              n=names_(m);n=(LINES.get(D.get('X',{}).get('t'),{})).get(n) or WORDS.get(n) or n
+              return n if re.search(r'[a-z]',n) or not re.search(r'[A-Z]{4,}.* .*[A-Z]{4,}',n) else n.capitalize()
+          def names_(m):
               if m in CC: return CC[m]
               if m in LAB: LAB[m]=LAB[m].replace('--','-')
               if m in LAB and len(LAB[m])<=60: return FIX.get(LAB[m],LAB[m])
@@ -245,7 +257,7 @@ jobs:
                   if not rep: continue
                   per=collections.defaultdict(dict)
                   for tag,s,e,dims,v in rows:
-                      if tag=='OperatingIncomeLoss': continue
+                      if tag in('OperatingIncomeLoss',ACQ): continue
                       dd=[x for x in dims if not(x[0]=='ConsolidationItemsAxis' and 'OperatingSegments' in x[1])]
                       if len(dd)==1 and dd[0][0] in AXES: per[dd[0][0]].setdefault((s,e),{})[dd[0][1]]=v
                       if len(dd)==2 and {x[0] for x in dd}=={'StatementBusinessSegmentsAxis','ProductOrServiceAxis'}:
@@ -271,7 +283,7 @@ jobs:
                           if ax!='flat' and abs(sum(m.values())/tot-1)>.03: m=drop_totals(m)
                           k=sum(m.values())/tot;good={a:b for a,b in m.items() if b>0.005*tot and not re.search('Elimination|Intersegment|Reconcil',a)}
                           if abs(k-1)>.03 or abs(sum(good.values())/tot-1)>.06 or len(good)<2 or max(good.values())/tot>.95: continue
-                          nm={a:names(a) for a in good};dull=sum(v for a,v in good.items() if DULL.match(nm[a]))/tot
+                          nm={a:names(a) for a in good};dull=sum(v for a,v in good.items() if DULL.match(nm[a]) or initials(nm[a]))/tot
                           if dull>.3: continue
                           pse=next((q for q in {k for a in AXES for k in per[a]} if abs(o(q[1])-o(e)+364)<=9 and abs((o(q[1])-o(q[0]))-(o(e)-o(s)))<=9),None)
                           prev=(flat(pse) if ax=='flat' else per[ax].get(pse)) if pse else None
@@ -279,7 +291,7 @@ jobs:
                           sc=(kind=='business',3<=len(good)<=8,ax=='flat',form=='10-Q',o(e)-o(s)<130,-len(good))
                           if not best or sc>best[0]: best=(sc,dict(kind=kind,form=form,quarter=o(e)-o(s)<130,end=e,tot=tot,l=sorted([[nm[a],b,(b/prev[a]-1 if prev and prev.get(a,0)>.02*tot else None)] for a,b in good.items()],key=lambda x:-x[1])))
               if best:
-                  L=best[1];big=[x for x in L['l'] if x[1]>=.03*L['tot']][:7];rest=[x for x in L['l'] if x not in big]
+                  L=best[1];big=[x for x in L['l'] if x[1]>=.03*L['tot'] and not initials(x[0])][:7];rest=[x for x in L['l'] if x not in big]
                   if rest: big.append(['Other',sum(x[1] for x in rest),None])
                   L['l']=big
                   return L
@@ -305,6 +317,16 @@ jobs:
           def no_debt(c,f,end):
               """True only when neither the report nor the record mentions borrowing in the last two years."""
               return not any('Debt' in k and 'Securities' not in k for k in list(c.get('x') or {})) and not any(any(abs(o(x[1])-o(end))<730 and x[2] for x in f.get(k,[])) for k in DEBT+['DebtCurrent','LongTermDebtCurrent','ShortTermBorrowings','CommercialPaper'])
+          ACQ='BusinessCombinationProFormaInformationRevenueOfAcquireeSinceAcquisitionDateActual'
+          def acquired(c,f,end,rev,rev0):
+              """The part of the growth that companies bought in the last year brought in, as the report itself states it. 0 = the report says nothing."""
+              best=0
+              for form in('10-Q','10-K'):
+                  by={}
+                  for s,e,k,v in [(x[1],x[2],json.dumps(x[3]),x[4]) for x in c.get('split',{}).get(form) or [] if x[0]==ACQ]+[(x[0],x[1],'[]',x[2]) for x in f.get(ACQ,[])]:
+                      if s and abs(o(e)-o(end))<=9 and v>0: by[k]=max(v,by.get(k,0))
+                  best=max(best,by.get('[]',0),sum(v for k,v in by.items() if k!='[]'))
+              return best/(rev-rev0) if best and rev0 and rev>rev0 and best<rev else 0
           def build(t):
               r=company(t);c=D[t];f=merged(c);end=r['end'];bank=is_bank(c) and r['nii'] is not None and r['rev'] is not None
               facts=[];add=lambda w,h,s,**k:facts.append(dict(w=w,h=h,s=s,**k))
@@ -330,6 +352,7 @@ jobs:
                       x=[z for z in f.get(tg,[]) if z[0] and o(end)==o(z[1]) and 170<o(z[1])-o(z[0])<340]
                       p=[z for z in f.get(tg,[]) if x and z[0] and abs(o(z[0])-o(x[0][0])+365)<9 and abs(o(z[1])-o(end)+365)<9]
                       if x and p and p[0][2]>0: g=x[0][2]/p[0][2]-1;gy=1;break
+              bought=acquired(c,f,end,r['rev'],r['rev0']) if g and g>.05 and not gy else 0
               ry={e:v for e,v in yearly(f,C['rev'],True).items() if v>0};oy=yearly(f,C['op']);ny=yearly(f,C['net']);cy=yearly(f,C['ocf']);xy=yearly(f,C['capex'])
               if r.get('bank'):
                   a,b=yearly(f,C['nii']),yearly(f,C['nonii']);ry={e:a[e]+b[e] for e in a if e in b and a[e]+b[e]>0}
@@ -346,12 +369,17 @@ jobs:
               total=last(f,['LongTermDebtNoncurrent','LongTermDebtAndCapitalLeaseObligations'],end) is None
               debt=None if r['debt'] is None else r['debt']+(0 if total else cur)
               if debt is None and not bank and no_debt(c,f,end): debt=r['debt']=0
+              # only a part of the debt was found: nobody pays more than 12% a year (Oracle: $10 billion found, $5.6 billion of interest). Another line of the report, or it is not known
+              fits=lambda d:not(r['intx'] and r['intx']>5e6 and r['intx']>.12*d)
+              if debt is not None and not bank and not fits(debt):
+                  more=[(last(f,[x],end) or 0)+(cur if x not in('DebtLongtermAndShorttermCombinedAmount','DebtAndCapitalLeaseObligations','LongTermDebtAndCapitalLeaseObligationsIncludingCurrentMaturities') else 0) for x in DEBT+['LongTermNotesPayable','LongTermNotesAndLoans','NotesPayableNoncurrent','SeniorLongTermNotes','LongTermLoansPayable','OtherLongTermDebtNoncurrent','DebtLongtermAndShorttermCombinedAmount','DebtAndCapitalLeaseObligations','LoansPayable','LongTermLineOfCredit']]
+                  d=max(more);debt=d if d and fits(d) else None;r['debt']=None
               fy=max(ry) if ry else None;debt0=last(f,['LongTermDebtNoncurrent','LongTermDebtAndCapitalLeaseObligations','LongTermDebt'],fy) if fy else None
               m=op/r['rev'] if op is not None and r['rev'] and not bank else None;m0=op0/r['rev0'] if op0 is not None and r['rev0'] and not bank else None
               if sh and sh<1e5 and r['net'] and eps:
                   k=next((k for k in (1e6,1e3) if abs(eps*sh*k-r['net'])<=.15*abs(r['net'])),None);sh=sh*k if k else None;sh0=sh0*k if k and sh0 and sh0<1e5 else None;sh3=sh3*k if k and sh3 and sh3<1e5 else None
               cover=(f.get('dei:EntityCommonStockSharesOutstanding') or [None])[-1]
-              if sh and cover:
+              if sh and cover and not(eps is not None and r['net'] and abs(eps*sh-r['net'])<=.15*abs(r['net'])):       # a number that fits the profit per share is right, whatever the cover page says (Taboola: thousands)
                   k=next((k for k in (1e3,1e6) if .6<cover[2]/(sh*k)<1.7),1);sh=sh*k;sh0=sh0*k if sh0 and .3<sh0*k/sh<3 else (sh0 if k==1 else None);sh3=sh3*k if sh3 and .3<sh3*k/sh<3 else (sh3 if k==1 else None)
               if not sh and eps and cover and o(cover[1])>o(end)-40 and abs(eps*cover[2]-r['net'])<=.1*abs(r['net']): sh=cover[2]
               # per share: checked against profit and number of shares (a split between two reports would mix old and new shares)
@@ -408,7 +436,7 @@ jobs:
                   elif -.3<d<=-.03: add(70,'There are fewer shares than a year ago',f"Down {P(d,1)}, so every share owns a bigger part of the company.")
               if r['buy'] is not None and r['buy0'] and r['buy0']>.02*(r['rev0'] or 1e18) and r['buy']<.3*r['buy0']: add(76,'It almost stopped buying back its shares',f"{B(r['buy']) if r['buy']>1e6 else 'Nothing'} in the last 12 months, against {B(r['buy0'])} a year earlier.")
               if r['div'] and fcf is not None and r['div']>1.05*fcf and r['div']>.01*r['rev']: add(80,'The dividend is bigger than the cash left over',f"It paid {B(r['div'])} and had {B(fcf)} left after investments.")
-              if debt and debt0 and r['debt']>1.3*debt0 and debt>.1*(r['rev'] or 1e18): add(78,'Debt went up',f"Long-term debt is {B(r['debt'])}, against {B(debt0)} at the end of the last full year.")
+              if debt and debt0 and r['debt'] and r['debt']>1.3*debt0 and debt>.1*(r['rev'] or 1e18): add(78,'Debt went up',f"Long-term debt is {B(r['debt'])}, against {B(debt0)} at the end of the last full year.")
               ys=sorted(ry);run=0
               for a,b in zip(ys[::-1],ys[::-1][1:]):
                   if ry[a]>ry[b]: run+=1
@@ -436,7 +464,7 @@ jobs:
               if bank:
                   for x in facts: x['h']=x['h'].replace('sales','income').replace('Sales','Income');x['s']=x['s'].replace('sales','income').replace('Sales','Income')
               return dict(t=t,n=c['n'],i=c['i'],bank=bank,end=end,filed=max(x['filed'] for k,x in c['rep'].items() if k in('10-Q','10-K','S-1')),facts=facts,L=L,yo=yo,g=g,rev=r['rev'],rev0=r['rev0'],op=op,m=m,m0=m0,net=r['net'],net0=r['net0'],eps=eps,core=core,ocf=r['ocf'],capex=r['capex'],capex0=r['capex0'],fcf=fcf,fcf0=fcf0,
-                  cash=cash,debt=debt,buy=r['buy'],div=r['div'],sh=sh,sh0=sh0,so=(lambda x:x[-1][2] if sh and x and o(x[-1][1])>o(end)-40 and .6<x[-1][2]/sh<1.6 else sh)(f.get('dei:EntityCommonStockSharesOutstanding')),ry={k:v for k,v in list(ry.items())[-6:]},my={k:oy[k]/ry[k] for k in list(ry)[-5:] if k in oy},ny={k:v for k,v in list(ny.items())[-5:]},fy={k:cy[k]-xy[k] for k in list(ry)[-5:] if k in cy and k in xy},bk=bk,intx=r['intx'],gy=gy,owes=last(f,['Liabilities'],end) if last(f,['Liabilities'],end) else (last(f,['Assets'],end) or 0)-(r['eq'] or 0) if last(f,['Assets'],end) and r['eq'] else None,sic=c['rep'].get('sic'),checks=ck,pace=pace,paceYears=n5,pretax=r['pretax'])
+                  cash=cash,debt=debt,buy=r['buy'],div=r['div'],sh=sh,sh0=sh0,so=(lambda x:x[-1][2] if sh and x and o(x[-1][1])>o(end)-40 and .6<x[-1][2]/sh<1.6 else sh)(f.get('dei:EntityCommonStockSharesOutstanding')),ry={k:v for k,v in list(ry.items())[-6:]},my={k:oy[k]/ry[k] for k in list(ry)[-5:] if k in oy},ny={k:v for k,v in list(ny.items())[-5:]},fy={k:cy[k]-xy[k] for k in list(ry)[-5:] if k in cy and k in xy},bk=bk,intx=r['intx'],gy=gy,owes=last(f,['Liabilities'],end) if last(f,['Liabilities'],end) else (last(f,['Assets'],end) or 0)-(r['eq'] or 0) if last(f,['Assets'],end) and r['eq'] else None,sic=c['rep'].get('sic'),checks=ck,pace=pace,paceYears=n5,pretax=r['pretax'],bought=round(bought,2) if bought>=.15 else None)
           def shift(e,n=1): return date.fromordinal(o(e)-364*n).isoformat()
           def ttmsh(f,end,back=0):
               """Diluted shares, average of the latest quarter."""
@@ -481,7 +509,7 @@ jobs:
                       shares[e][json.dumps(dims)] = v          # several classes of shares are added up
                   elif not dims:
                       totals[n].append([s, e, v, form, filed])
-                  elif n in REV and s and len(dims) <= 3:
+                  elif (n in REV or n == ACQ) and s and len(dims) <= 3:
                       rows.append([n, s, e, dims, v * k])
               if shares:
                   e = max(shares)
@@ -506,7 +534,7 @@ jobs:
                       arc[el.get(X + "from")].append(el.get(X + "to"))
                   elif n == "label" and el.text:
                       k, role = el.get(X + "label"), (el.get(X + "role") or "").rsplit("/", 1)[-1]
-                      if role in ("label", "terseLabel") and (role == "terseLabel" or k not in lab):
+                      if role in ("label", "terseLabel", "verboseLabel") and (role == "terseLabel" or k not in lab):
                           lab[k] = el.text.strip()
               out = {}
               for a, tos in arc.items():
@@ -514,7 +542,8 @@ jobs:
                   if name.endswith("Member"):
                       t = [lab[x] for x in tos if x in lab]
                       if t:
-                          s = re.sub(r"\s*\[?(Member|Domain)\]?$", "", min(t, key=len)).strip()
+                          plain = [x for x in t if not initials(re.sub(r"\s*\[?(Member|Domain)\]?$", "", x).strip())]      # "Liquid refreshment beverages" rather than "LRB"
+                          s = re.sub(r"\s*\[?(Member|Domain)\]?$", "", min(plain or t, key=len)).strip()
                           s = re.sub(r"\s*(Reportable |Operating |Business )?Segments?$", "", s).strip()
                           if s and not re.search(r"[<>]", s):
                               out[name] = s[0].upper() + s[1:]
@@ -554,7 +583,7 @@ jobs:
 
           def collect(m, rep):
               """Everything about one company, in the form the rules read."""
-              c = {"n": m["n"], "s": m.get("s") or "", "i": m.get("i") or "", "rep": rep, "split": {}, "lab": {}, "titles": {}}
+              c = {"t": m["t"], "n": m["n"], "s": m.get("s") or "", "i": m.get("i") or "", "rep": rep, "split": {}, "lab": {}, "titles": {}}
               st, c["f"], c["x"] = facts(m["cik"])
               if st != 200 and not (st == 404 and rep.get("ipo")):
                   return None
@@ -1009,6 +1038,23 @@ jobs:
               return n
 
 
+          NUMBER = dict(zip("one two three four five six seven eight nine ten eleven twelve thirteen fifteen twenty twenty-five thirty forty fifty".split(), [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 15, 20, 25, 30, 40, 50]))
+          def ads(title):
+              """How many ordinary shares one American share stands for, from the cover page of the report."""
+              x = re.search(r"american depositary shares?.{0,40}?\beach (?:\w+ )?represent\w*\s+(?:the right to receive )?([\w-]+)(?:\s*\((\d+)\))?", title or "", re.I)
+              if not x:
+                  return 1
+              return int(x[2]) if x[2] else int(x[1]) if x[1].isdigit() else NUMBER.get(x[1].lower(), 1)
+
+
+          def per_ads(doc, k):
+              for x in ("sh", "sh0", "so"):
+                  doc[x] = doc[x] / k if doc.get(x) else doc.get(x)
+              doc["eps"] = doc["eps"] and doc["eps"] * k
+              if doc.get("core") and doc["core"].get("eps"):
+                  doc["core"] = dict(doc["core"], eps=doc["core"]["eps"] * k)
+
+
           def core_eps(doc):
               return SIG(float(doc["core"]["eps"])) if doc.get("core") and doc["core"].get("use") and (doc["core"].get("eps") or 0) > 0 else None
 
@@ -1019,6 +1065,29 @@ jobs:
                       return json.load(f)
               except Exception:
                   return d
+
+
+          def find(ms, state):
+              """One line per company for "Discover": the figures of the page, without the page."""
+              out, seen = {}, set()
+              for m in ms:
+                  v = state.get(m["t"], {})
+                  if not v.get("ok") or v.get("cik") in seen:     # a second share class is the same company
+                      continue
+                  d = load("%s/%s.json" % (OUT, m["t"]), None)
+                  p = v.get("p")
+                  # several share classes (Visa): the exchange's value, moved with the price since then
+                  val = v.get("val") or (m["mcap"] * p / m["price"] if m.get("mcap") and m.get("price") and p and .2 < p / m["price"] < 5 and m["t"] not in WHY else None)
+                  if not d or not val or not d.get("rev"):
+                      continue
+                  core = d.get("core") if (d.get("core") or {}).get("use") else None
+                  profit, bank = core["net"] if core else d["net"], bool(d.get("bank"))
+                  net = d["cash"] - d["debt"] if not bank and d.get("cash") is not None and d.get("debt") is not None else None
+                  out[m["t"]] = [m["n"], m.get("ni") or d.get("i") or "", m.get("s") or "", int(val), p, d["g"] and round(d["g"], 4), None if bank or d.get("m") is None else round(d["m"], 4), round(val / profit, 2) if profit > 0 else None, int(bool(core)), net and int(net), int(d["net"] > 0), d.get("gy") or 0, int(bank)]
+                  seen.add(v.get("cik"))
+              with open(OUT + "/_find.json", "w") as f:
+                  json.dump(out, f, separators=(",", ":"), ensure_ascii=False)
+              return out
 
 
           def main():
@@ -1055,8 +1124,10 @@ jobs:
                                       with open(path, "w") as f:
                                           json.dump(slim(doc), f, separators=(",", ":"), ensure_ascii=False)
                                       s.update(eps=doc["eps"] and SIG(float(doc["eps"])), pe_eps=core_eps(doc))
-                                  if y.get("p") and (doc.get("so") or doc.get("sh")):
-                                      s["val"] = SIG(float(y["p"] * (doc.get("so") or doc["sh"])))
+                                  if y.get("p"):
+                                      s["p"] = SIG(float(y["p"]))
+                                      if doc.get("so") or doc.get("sh"):
+                                          s["val"] = SIG(float(y["p"] * (doc.get("so") or doc["sh"])))
                           continue
                       if m["cik"] in by and by[m["cik"]][1]:
                           b = by[m["cik"]][1]
@@ -1085,6 +1156,11 @@ jobs:
                       if y and y.get("px") and y.get("cur") == "USD":
                           doc["pe5"] = past_pe(b["f"], y) if not b.get("src") else [[e, round(y["px"][e[:7]] / v, 1)] for e, v in b["pe_years"] if y["px"].get(e[:7]) and y["px"][e[:7]] / v < 300]
                           apply_splits(doc, y)
+                      if not b.get("src"):
+                          k = ads(b["titles"].get(m["t"]))
+                          if k > 1:
+                              per_ads(doc, k)
+                              doc["pe5"] = [[e, round(v / k, 1)] for e, v in doc.get("pe5") or []]
                       val = y["p"] * (doc.get("so") or doc["sh"]) if y and y.get("p") and y.get("cur") == "USD" and (doc.get("so") or doc.get("sh")) else None
                       if m.get("new") and not (val and val >= 1e8):
                           state[m["t"]] = {"key": key, "ok": 0} if val or (y is not None and not y.get("p")) else {}      # too small, or not traded; no answer: asked again
@@ -1092,7 +1168,7 @@ jobs:
                           continue
                       with open(path, "w") as f:
                           json.dump(slim(doc), f, separators=(",", ":"), ensure_ascii=False)
-                      state[m["t"]] = {"key": key, "ok": 1, "pe": int(y is not None), "sp": m.get("sp", 0), "n": m["n"], "i": doc["i"], "rev": SIG(float(b["rev"])), "eps": doc["eps"] and SIG(float(doc["eps"])), "pe_eps": core_eps(doc), "g": b["g"] and SIG(b["g"]), "m": SIG(b["bk"]["roe"]) if b["bank"] and b["bk"].get("roe") else b["m"] and SIG(b["m"]), "bank": int(b["bank"]), "sic": b.get("sic"), "val": val and SIG(float(val)), "cik": m["cik"], "src": b.get("src")}
+                      state[m["t"]] = {"key": key, "ok": 1, "pe": int(y is not None), "sp": m.get("sp", 0), "n": m["n"], "i": doc["i"], "rev": SIG(float(b["rev"])), "eps": doc["eps"] and SIG(float(doc["eps"])), "pe_eps": core_eps(doc), "g": b["g"] and SIG(b["g"]), "m": SIG(b["bk"]["roe"]) if b["bank"] and b["bk"].get("roe") else b["m"] and SIG(b["m"]), "bank": int(b["bank"]), "sic": b.get("sic"), "val": val and SIG(float(val)), "p": y["p"] if y and y.get("p") and y.get("cur") == "USD" else None, "cik": m["cik"], "src": b.get("src")}
                       n["built"] += 1
                       made[m["t"]] = b
                   except Exception as e:
@@ -1112,6 +1188,12 @@ jobs:
                   for x in os.listdir(OUT):
                       if x[0] != "_" and x[:-5] not in ours:
                           os.remove(OUT + "/" + x)
+              for m in ms:                                        # a value five times away from the exchange's own: the number of shares is wrong, no value
+                  v = state.get(m["t"], {})
+                  if v.get("val") and m.get("mcap") and not .2 < v["val"] / m["mcap"] < 5:
+                      WHY[m["t"]] = "value %s against %s on the exchange's list" % (B(v["val"]), B(m["mcap"]))
+                      v["val"] = None
+              find(ms, state)
               # market values of today, for the news scanner (the 100 largest) and the date of this run, for the System box
               with open(OUT + "/_values.json", "w") as f:
                   json.dump({t: [v["val"], v["n"], v.get("cik"), int(t in members)] for t, v in state.items() if v.get("ok") and v.get("val")}, f, separators=(",", ":"), ensure_ascii=False)
@@ -1125,7 +1207,7 @@ jobs:
               ok = sum(1 for v in state.values() if v.get("ok"))
               sp = sum(1 for m in ms if m.get("sp") and state.get(m["t"], {}).get("ok"))
               txt = ["# Company analysis, %s UTC" % datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M"), "", "%d companies have a page (%d of the S&P 500). This run: %s. %.0f minutes." % (ok, sp, ", ".join("%s %d" % (k, v) for k, v in n.items()), (time.time() - T0) / 60), "",
-                     "S&P 500 without a page: " + ", ".join(m["t"] for m in ms if m.get("sp") and not state.get(m["t"], {}).get("ok")), "", "Without the P/E of past years: %d" % sum(1 for v in state.values() if v.get("ok") and not v.get("pe")), "", "New companies outside our old list: " + (", ".join(sorted(m["t"] for m in ms if m.get("new") and state.get(m["t"], {}).get("ok"))) or "none"), "", "ANT and SPCX: " + ", ".join("%s %s" % (t, "has a page" if state.get(t, {}).get("ok") else "no page") for t in ("ANT", "SPCX")), "", "## Above $10 billion without a page", "", ", ".join("%s (%s)" % (m["t"], WHY.get(m["t"], "SEC figures not enough")) for m in ms if (m.get("mcap") or 0) >= 1e10 and not state.get(m["t"], {}).get("ok") and m["cik"] not in {v.get("cik") for v in state.values() if v.get("ok")}), "", "## From the second source", ""] + ["- %s: %s" % x for x in WHY.items()] + ["", "Errors: " + ("; ".join(bad[:60]) or "none")]
+                     "S&P 500 without a page: " + ", ".join(m["t"] for m in ms if m.get("sp") and not state.get(m["t"], {}).get("ok")), "", "Without the P/E of past years: %d" % sum(1 for v in state.values() if v.get("ok") and not v.get("pe")), "", "New companies outside our old list: " + (", ".join(sorted(m["t"] for m in ms if m.get("new") and state.get(m["t"], {}).get("ok"))) or "none"), "", "ANT and SPCX: " + ", ".join("%s %s" % (t, "has a page" if state.get(t, {}).get("ok") else "no page") for t in ("ANT", "SPCX")), "", "Growth from a bought company: " + (", ".join(sorted("%s %d%%" % (t, 100 * b["bought"]) for t, b in made.items() if b and b.get("bought"))) or "none in this run"), "", "## Above $10 billion without a page", "", ", ".join("%s (%s)" % (m["t"], WHY.get(m["t"], "SEC figures not enough")) for m in ms if (m.get("mcap") or 0) >= 1e10 and not state.get(m["t"], {}).get("ok") and m["cik"] not in {v.get("cik") for v in state.values() if v.get("ok")}), "", "## From the second source", ""] + ["- %s: %s" % x for x in WHY.items()] + ["", "Errors: " + ("; ".join(bad[:60]) or "none")]
               os.makedirs("reports", exist_ok=True)
               with open("reports/analysis.md", "w") as f:
                   f.write("\n".join(txt) + "\n")
