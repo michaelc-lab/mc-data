@@ -35,7 +35,7 @@ jobs:
           import xml.etree.ElementTree as ET
           from collections import defaultdict
           from datetime import date, datetime, timezone
-          VERSION = 8                       # raise it when the rules change: every company is then built again
+          VERSION = 9                       # raise it when the rules change: every company is then built again
           UA = os.environ.get("SEC_UA") or "MC-Portfolio personal research admin@mc-portfolio.example"
           T0, LAST = time.time(), [0.0]
           SINCE = "2015-06-30"
@@ -604,7 +604,7 @@ jobs:
                   return True
               if x is None:                                       # not on the cover: only when no other ticker is the stock there
                   return not any(is_stock(k, titles) for k in titles if ours is None or k in ours)      # a new ticker after a change: the old one is gone
-              if re.match(r"^american (depositary|shares)", x, re.I) and not re.search(r"1/\d|\d%|series|perpetual|cumulative", x, re.I):      # "the right to receive one ordinary share" (Santander, Unilever), one preferred share (Itau)
+              if re.search(r"\bamerican (depositary|shares)", x, re.I) and not re.search(r"represent\w*\s+(an? )?1/\d|\d%|series|perpetual|cumulative", x, re.I):      # "the right to receive one ordinary share" (Santander, Unilever), one preferred share (Itau)
                   return True
               return bool(re.match(r"^(class \w+ |series \w+ |subordinate \w+ )*(common|ordinary)", x, re.I)) or not re.search(r"preferred|preference|\bnotes?\b|debenture|warrant|\brights?\b|\bbonds?\b|tangible|corporate unit|consisting|junior|^depositary shares|depositary shares.*(1/|interest)|\d%", x, re.I)
 
@@ -679,16 +679,53 @@ jobs:
               return n == int(n) and d == int(d) and 0 < min(n, d) <= 10
 
 
+          def chart(t, how):
+              r = urllib.request.urlopen(urllib.request.Request("https://query1.finance.yahoo.com/v8/finance/chart/%s?%s" % (t.replace(".", "-"), how), headers={"User-Agent": "Mozilla/5.0"}), timeout=15)
+              return json.loads(r.read())["chart"]["result"][0]
+
+
+          def moves(j, d):
+              """[1 month, 3 months, this year, 12 months, 5 years, below the all-time high, dividend of the last 12 months / price] from the monthly history j and the daily one d. A part that is not known = None."""
+              p, now = d["meta"].get("regularMarketPrice"), d["timestamp"][-1]
+              if not p or p <= 0 or j["meta"].get("currency") != "USD":
+                  return None
+              at = lambda x, z: datetime.fromtimestamp(x + (z["meta"].get("gmtoffset") or 0), timezone.utc).date()
+              last, days = at(now, d), [(at(a, d), b) for a, b in zip(d["timestamp"], d["indicators"]["quote"][0]["close"]) if b]
+              def before(day, slack=7):           # the last close up to that day; nothing when the stock was not traded then
+                  l = [x for x in days if x[0] <= day]
+                  return l[-1][1] if l and (day - l[-1][0]).days <= slack else None
+              back = lambda n: before(date.fromordinal(last.toordinal() - n))
+              ch = lambda b: None if not b else round(p / b - 1, 4)
+              out = [ch(back(30)), ch(back(91)), ch(before(date(last.year - 1, 12, 31))), ch(back(365))]
+              q, months = j["indicators"]["quote"][0], {}
+              hi = q.get("high") or q["close"]
+              for a, c, h in zip(j["timestamp"], q["close"], hi):
+                  if c:
+                      months[datetime.fromtimestamp(a + 43200, timezone.utc).strftime("%Y-%m")] = (c, h if h and h < 2.5 * c else c)
+              y5, m5 = last.year - 5, last.month if last.day >= 15 else last.month - 1
+              out.append(ch(months.get("%d-%02d" % ((y5, m5) if m5 else (y5 - 1, 12)), (None,))[0]))
+              top = max([p] + [h for c, h in months.values()] + [b for _, b in days])
+              out.append(round(1 - p / top, 4) if p / top > .1 else None)       # more than 90% below: mostly another company's price of long ago
+              paid = sum(x["amount"] for x in ((d.get("events") or {}).get("dividends") or {}).values() if now - x["date"] <= 365 * 86400)
+              out.append(round(paid / p, 4) if paid / p < .25 else None)
+              return out
+
+
           def yahoo(t):
               if YA["fails"] >= 6:
                   return None
               try:
-                  r = urllib.request.urlopen(urllib.request.Request("https://query1.finance.yahoo.com/v8/finance/chart/%s?range=10y&interval=1mo&events=split" % t.replace(".", "-"), headers={"User-Agent": "Mozilla/5.0"}), timeout=15)
-                  j = json.loads(r.read())["chart"]["result"][0]
+                  j = chart(t, "range=max&interval=1mo&events=split")
+                  if j["meta"].get("dataGranularity", "1mo") != "1mo":
+                      j = chart(t, "range=10y&interval=1mo&events=split")
+                  try:
+                      mv = moves(j, chart(t, "range=2y&interval=1d&events=div"))
+                  except Exception:
+                      mv = None
                   YA["fails"] = 0
                   px = {datetime.fromtimestamp(a + 43200, timezone.utc).strftime("%Y-%m"): b for a, b in zip(j["timestamp"], j["indicators"]["quote"][0]["close"]) if b}
                   sp = [[datetime.fromtimestamp(s["date"], timezone.utc).strftime("%Y-%m-%d"), s["numerator"] / s["denominator"], real_split(s["numerator"], s["denominator"])] for s in (j.get("events") or {}).get("splits", {}).values()]
-                  return {"px": px, "sp": sp, "cur": j["meta"].get("currency"), "p": j["meta"].get("regularMarketPrice")}
+                  return {"px": px, "sp": sp, "cur": j["meta"].get("currency"), "p": j["meta"].get("regularMarketPrice"), "mv": mv}
               except urllib.error.HTTPError as e:
                   YA["fails"] += e.code != 404
                   return {} if e.code == 404 else None
@@ -896,7 +933,7 @@ jobs:
                   if abs(raw / ratio - 1) > (.12 if ratio in (1, 2) else .06):       # own shares held back move it a little
                       ratio = None
               else:
-                  ratio = 1 if sh_now and fresh else None          # an American company: one share is one share
+                  ratio = 1 if sh_now and fresh and cur == "USD" else None          # an American company: one share is one share; a foreign one (SK Hynix) may trade as a part of a share
               qs, last_q = sorted(y["OperatingRevenue"]["quarterly"]), {}
               tr = {e for e in y["OperatingRevenue"]["trailing"] if e in y["NetIncomeCommonStockholders"]["trailing"]}
               four = [e for e in qs if all(x in y["NetIncomeCommonStockholders"]["quarterly"] for x in [e])][-4:]
@@ -946,10 +983,15 @@ jobs:
                   elif end == fy:
                       ttm_[key + "0"] = next((v2 * k for e, v2 in d["annual"].items() if abs(o(e) - o(fy) + 365) <= 9), None)
               upto = (rep.get("10-Q") or {}).get("end", "")
-              if cur == "USD" and not bank and not fresh and upto and o(upto) > o(end) + 60 and abs(o(end) - o(fy)) <= 6:
+              if cur == "USD" and not bank and not fresh and upto and o(upto) > o(end) + 60 and (abs(o(end) - o(fy)) <= 6 or ttm_.get("rev") and ttm_.get("net") is not None):
                   st, sec, _ = facts(m["cik"])                    # last full year from there, this year so far from the company's own reports
                   if st == 200:
                       new = {tg: list(v) for tg, v in f.items()}
+                      if abs(o(end) - o(fy)) > 6:             # the business year was moved (Ferguson, July to December): twelve months up to there
+                          for field, key in keys.items():
+                              tg = YF[field]
+                              if tg != "-" and field not in STOCK:
+                                  new[tg] = [x for x in new.get(tg, []) if x[0] and o(x[1]) - o(x[0]) < 300 and o(x[1]) <= o(fy) or o(x[1]) - o(x[0] or x[1]) >= 340] + ([[back(end, 364), end, ttm_[key], "Y", end]] if ttm_.get(key) is not None else [])
                       for tg in {x for x in YF.values() if x != "-"}:
                           key = next((x for x in C if tg in C[x]), None)
                           for tg2 in (C[key] if key else [tg]):
@@ -1119,6 +1161,19 @@ jobs:
                   return d
 
 
+          def more(d, v, val, bank):
+              """For the search of Discover: P/E of the report, sales, net profit and its growth, cash left over, shares bought back, sales growth a year over five years, then the share price (moves)."""
+              r4 = lambda x: None if x is None else round(x, 4)
+              net, net0, ry = d["net"], d.get("net0"), sorted((d.get("ry") or {}).items())
+              g5 = None
+              if ry:
+                  e, a = ry[-1]
+                  b = next((x for q, x in ry if abs(o(e) - o(q) - 1826) <= 20), None)
+                  g5 = (a / b) ** .2 - 1 if a and b and a > 0 and b > 0 else None
+              mv = v.get("mv") if date.today().toordinal() - v.get("mvd", 0) <= 5 else None
+              return [round(val / net, 2) if net > 0 else None, int(d["rev"]), int(net), r4(net / net0 - 1) if net0 and net0 > 0 else None, None if bank or d.get("fcf") is None else int(d["fcf"]), r4(d["buy"] / val) if d.get("buy") is not None else None, r4(g5)] + (mv or [None] * 7)
+
+
           def find(ms, state):
               """One line per company for "Discover": the figures of the page, without the page."""
               out, seen = {}, set()
@@ -1129,13 +1184,13 @@ jobs:
                   d = load("%s/%s.json" % (OUT, m["t"]), None)
                   p = v.get("p")
                   # several share classes (Visa): the exchange's value, moved with the price since then
-                  val = v.get("val") or (m["mcap"] * p / m["price"] if m.get("mcap") and m.get("price") and p and .2 < p / m["price"] < 5 and m["t"] not in WHY else None)
+                  val = v.get("val") or (m["mcap"] * p / m["price"] if m.get("mcap") and m.get("price") and p and .2 < p / m["price"] < 5 and not str(WHY.get(m["t"], "")).startswith("value ") else None)
                   if not d or not val or not d.get("rev"):
                       continue
                   core = d.get("core") if (d.get("core") or {}).get("use") else None
                   profit, bank = core["net"] if core else d["net"], bool(d.get("bank"))
                   net = d["cash"] - d["debt"] if not bank and d.get("cash") is not None and d.get("debt") is not None else None
-                  out[m["t"]] = [m["n"], m.get("ni") or d.get("i") or "", m.get("s") or "", int(val), p, d["g"] and round(d["g"], 4), None if bank or d.get("m") is None else round(d["m"], 4), round(val / profit, 2) if profit > 0 else None, int(bool(core)), net and int(net), int(d["net"] > 0), d.get("gy") or 0, int(bank)]
+                  out[m["t"]] = [m["n"], m.get("ni") or d.get("i") or "", m.get("s") or "", int(val), p, d["g"] and round(d["g"], 4), None if bank or d.get("m") is None else round(d["m"], 4), round(val / profit, 2) if profit > 0 else None, int(bool(core)), net and int(net), int(d["net"] > 0), d.get("gy") or 0, int(bank)] + more(d, v, val, bank)
                   seen.add(v.get("cik"))
               with open(OUT + "/_find.json", "w") as f:
                   json.dump(out, f, separators=(",", ":"), ensure_ascii=False)
@@ -1180,6 +1235,8 @@ jobs:
                                       with open(path, "w") as f:
                                           json.dump(slim(doc), f, separators=(",", ":"), ensure_ascii=False)
                                       s.update(eps=doc["eps"] and SIG(float(doc["eps"])), pe_eps=core_eps(doc))
+                                  if y.get("mv"):
+                                      s["mv"], s["mvd"] = y["mv"], date.today().toordinal()
                                   if y.get("p"):
                                       s["p"] = SIG(float(y["p"]))
                                       if doc.get("so") or doc.get("sh"):
@@ -1199,6 +1256,8 @@ jobs:
                           by[m["cik"]] = (rep, b)
                       if b and not is_stock(m["t"], b["titles"], m.get("sp"), ours):
                           n["not the stock itself (preferred shares, notes)"] += 1
+                          if (m.get("mcap") or 0) >= 1e10:
+                              WHY[m["t"]] = "cover page: " + str(b["titles"].get(m["t"]) or b["titles"])[:160]
                           b = None
                       if not b:
                           state[m["t"]] = {"key": key, "ok": 0}
@@ -1225,6 +1284,8 @@ jobs:
                       with open(path, "w") as f:
                           json.dump(slim(doc), f, separators=(",", ":"), ensure_ascii=False)
                       state[m["t"]] = {"key": key, "ok": 1, "pe": int(y is not None), "sp": m.get("sp", 0), "n": m["n"], "i": doc["i"], "rev": SIG(float(b["rev"])), "eps": doc["eps"] and SIG(float(doc["eps"])), "pe_eps": core_eps(doc), "g": b["g"] and SIG(b["g"]), "m": SIG(b["bk"]["roe"]) if b["bank"] and b["bk"].get("roe") else b["m"] and SIG(b["m"]), "bank": int(b["bank"]), "sic": b.get("sic"), "val": val and SIG(float(val)), "p": y["p"] if y and y.get("p") and y.get("cur") == "USD" else None, "cik": m["cik"], "src": b.get("src")}
+                      if y and y.get("mv") or s.get("mv"):
+                          state[m["t"]].update(mv=y["mv"] if y and y.get("mv") else s["mv"], mvd=date.today().toordinal() if y and y.get("mv") else s.get("mvd", 0))
                       n["built"] += 1
                       made[m["t"]] = b
                   except Exception as e:
