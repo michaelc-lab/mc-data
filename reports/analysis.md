@@ -1,12 +1,12 @@
-# Company analysis, 2026-12-31 14:52 UTC
+# Company analysis, 2027-01-01 02:58 UTC
 
-2913 companies have a page (500 of the S&P 500). This run: built 2913, figures not enough 2464, not the stock itself (preferred shares, notes) 193, new, too small 16. 111 minutes.
+2913 companies have a page (500 of the S&P 500). This run: built 2913, figures not enough 2463, not the stock itself (preferred shares, notes) 192, new, too small 18. 117 minutes.
 
 S&P 500 without a page: HONA, VMRK, VYLR
 
 Without the P/E of past years: 0
 
-New companies outside our old list: ACCV, ADBT, AGM.A, AMJB, ANT, BF.A, BIO.B, BSP, DSC, EFTY, ESBA, FISK, FXE, FXY, GLTK, GTN.A, HEI.A, LEN.B, MOG.A, MOG.B, OGCP, SKHY, TAP.A, UCFI, UHAL.B, VYLD, WTM
+New companies outside our old list: ACCV, ADBT, AGM.A, AMJB, ANT, BF.A, BIO.B, BSP, EFTY, ESBA, FISK, FXE, FXY, GLTK, GTN.A, HEI.A, LEN.B, MOG.A, MOG.B, OGCP, TAP.A, UCFI, UHAL.B, VYLD, WTM
 
 ANT and SPCX: ANT has a page, SPCX has a page
 
@@ -14,34 +14,39 @@ Growth from a bought company: ABM 22%, ABT yes, ACNT 25%, ACU 46%, AEBI 90%, AIP
 
 ## Above $10 billion without a page
 
-HONA (SEC figures not enough), VMRK (the two sources differ in 2025: net profit (Yahoo 1.049e+09, 1.051e+09, 1.057e+09; SEC 1.119e+09, 1.12e+09, 1.152e+09)), VYLR (SEC figures not enough), UL (page: EUR, up to 2026-06-30, ratio 1, sales $54 billion, profit $9.8 billion), ING (the two sources differ in 2025: net profit (Yahoo 6.327e+09, 6.602e+09; SEC 8.324e+09, 8.599e+09)), DB (the two sources differ in 2023: net profit (Yahoo 4.274e+09, 4.772e+09, 4.892e+09; SEC 6.332e+09, 6.452e+09, 5.834e+09)), AGNCN (the figures do not fit together), AGNCO (the figures do not fit together), IBIT (no figures), AGNCP (the figures do not fit together), AGNCM (the figures do not fit together), AGNCZ (the figures do not fit together), AGNCL (the figures do not fit together), PUK (the two sources differ in 2025: sales (Yahoo 2.739e+10; SEC 1.149e+10)), VIV (SEC figures not enough), BCE (SEC figures not enough), AQNB (SEC figures not enough), BCH (SEC figures not enough), CIB (SEC figures not enough), BPYPM (SEC figures not enough), SMMT (the figures do not fit together), ASND (SEC figures not enough), ONON (SEC figures not enough), BPYPP (SEC figures not enough), SBS (SEC figures not enough), CHKP (SEC figures not enough), BPYPO (SEC figures not enough), HTHT (SEC figures not enough), AS (SEC figures not enough), PKX (SEC figures not enough), TME (SEC figures not enough), KSPI (SEC figures not enough), ICLR (SEC figures not enough), WF (SEC figures not enough), ZTO (SEC figures not enough), EMA (SEC figures not enough), TSEM (SEC figures not enough), TU (SEC figures not enough), BPYPN (SEC figures not enough), MGA (SEC figures not enough), LTM (SEC figures not enough), WSE (SEC figures not enough), BSAC (SEC figures not enough), TIGO (SEC figures not enough), PAAS (SEC figures not enough), NLY (the figures do not fit together), YPF (SEC figures not enough), CX (SEC figures not enough), SNN (SEC figures not enough), KEP (SEC figures not enough), MICC (SEC figures not enough), FUTU (SEC figures not enough), RTO (SEC figures not enough), SKM (SEC figures not enough), AGI (SEC figures not enough), FMS (SEC figures not enough), LI (SEC figures not enough), EQX (SEC figures not enough), ENLT (SEC figures not enough), KLAR (SEC figures not enough), EMBJ (SEC figures not enough), SUZ (SEC figures not enough), SYRE (the figures do not fit together), PSO (SEC figures not enough)
+HONA (SEC figures not enough), VMRK (the two sources differ in 2025: net profit (Yahoo 1.049e+09, 1.051e+09, 1.057e+09; SEC 1.119e+09, 1.12e+09, 1.152e+09)), VYLR (SEC figures not enough), ING (the two sources differ in 2025: net profit (Yahoo 6.327e+09, 6.602e+09; SEC 8.324e+09, 8.599e+09)), DB (the two sources differ in 2023: net profit (Yahoo 4.274e+09, 4.772e+09, 4.892e+09; SEC 6.332e+09, 6.452e+09, 5.834e+09)), AGNCN (the figures do not fit together), AGNCO (the figures do not fit together), IBIT (no figures), AGNCP (the figures do not fit together), AGNCM (the figures do not fit together), AGNCZ (the figures do not fit together), AGNCL (the figures do not fit together), PUK (the two sources differ in 2025: sales (Yahoo 2.739e+10; SEC 1.149e+10)), VIV (SEC figures not enough), BCE (SEC figures not enough), AQNB (SEC figures not enough), BCH (SEC figures not enough), CIB (SEC figures not enough), BPYPM (SEC figures not enough), SMMT (the figures do not fit together), ASND (SEC figures not enough), ONON (SEC figures not enough), BPYPP (SEC figures not enough), SBS (SEC figures not enough), CHKP (SEC figures not enough), BPYPO (SEC figures not enough), HTHT (SEC figures not enough), AS (SEC figures not enough), PKX (SEC figures not enough), TME (SEC figures not enough), KSPI (SEC figures not enough), ICLR (SEC figures not enough), WF (SEC figures not enough), ZTO (SEC figures not enough), EMA (SEC figures not enough), TSEM (SEC figures not enough), TU (SEC figures not enough), BPYPN (SEC figures not enough), MGA (SEC figures not enough), LTM (SEC figures not enough), WSE (SEC figures not enough), BSAC (SEC figures not enough), TIGO (SEC figures not enough), PAAS (SEC figures not enough), NLY (the figures do not fit together), YPF (SEC figures not enough), CX (SEC figures not enough), SNN (SEC figures not enough), KEP (SEC figures not enough), MICC (SEC figures not enough), FUTU (SEC figures not enough), RTO (SEC figures not enough), SKM (SEC figures not enough), AGI (SEC figures not enough), FMS (SEC figures not enough), LI (SEC figures not enough), EQX (SEC figures not enough), ENLT (SEC figures not enough), KLAR (SEC figures not enough), EMBJ (SEC figures not enough), SUZ (SEC figures not enough), SYRE (the figures do not fit together), PSO (SEC figures not enough)
 
 ## From the second source
 
 - APA: page: USD, up to 2026-09-30, ratio 1, sales $9.5 billion, profit $2.2 billion
 - CPT: page: USD, up to 2026-09-30, ratio None, sales $1.6 billion, profit $1.1 billion
-- FERG: page: USD, up to 2025-12-31, ratio 1, sales $31 billion, profit $2.0 billion
+- FERG: page: USD, up to 2026-09-30, ratio 1, sales $33 billion, profit $2.1 billion
 - VMRK: the two sources differ in 2025: net profit (Yahoo 1.049e+09, 1.051e+09, 1.057e+09; SEC 1.119e+09, 1.12e+09, 1.152e+09)
 - SPCX: page: USD, up to 2026-09-30, ratio 1, sales $32 billion, profit -$3.4 billion
 - TSM: page: TWD, up to 2026-09-30, ratio 5, sales $149 billion, profit $76 billion
 - ASML: page: EUR, up to 2026-09-30, ratio 1, sales $42 billion, profit $14 billion
+- GOOGM: cover page: Depositary Shares, each representing a 1/20th interest in a share of 6.25% of Series A Mandatory Convertible Preferred Stock, par value $0.001
+- GOOGN: cover page: Depositary Shares, each representing a 1/20th interest in a share of 6.25% of Series B Mandatory Convertible Preferred Stock, par value $0.001
 - NVS: page: USD, up to 2026-09-30, ratio 1, sales $55 billion, profit $10 billion
 - HSBC: page: USD, up to 2026-09-30, ratio 5, sales $75 billion, profit $26 billion
 - SHEL: page: USD, up to 2026-09-30, ratio 2, sales $321 billion, profit $33 billion
 - SAP: page: EUR, up to 2026-09-30, ratio 1, sales $42 billion, profit $8.5 billion
+- CCZ: cover page: 2.0% Exchangeable Subordinated Debentures due 2029
 - BABA: page: CNY, up to 2026-09-30, ratio 8, sales $155 billion, profit $18 billion
 - ARM: page: USD, up to 2026-09-30, ratio 1, sales $5.5 billion, profit $936 million
 - TTE: page: USD, up to 2026-09-30, ratio 1, sales $233 billion, profit $22 billion
 - SAN: page: EUR, up to 2026-06-30, ratio 1, sales $65 billion, profit $18 billion
 - BUD: page: USD, up to 2026-09-30, ratio 1, sales $64 billion, profit $9.9 billion
 - HDB: page: INR, up to 2026-03-31, ratio 3, sales $27 billion, profit $7.5 billion
-- UL: page: EUR, up to 2026-06-30, ratio 1, sales $54 billion, profit $9.8 billion
+- UL: page: EUR, up to 2026-06-30, ratio 1, sales $53 billion, profit $9.8 billion
+- METAM: cover page: {'META': 'Class A Common Stock, $0.000006 par value'}
 - UBS: page: USD, up to 2026-09-30, ratio 1, sales $52 billion, profit $9.7 billion
 - SPOT: page: EUR, up to 2026-09-30, ratio 1, sales $20 billion, profit $3.1 billion
-- SNY: page: EUR, up to 2026-09-30, ratio 0.5, sales $51 billion, profit $4.4 billion
+- SNY: page: EUR, up to 2026-09-30, ratio 0.5, sales $50 billion, profit $4.4 billion
+- TBB: cover page: AT&T Inc. 5.350% Global Notes due November 1, 2066
 - BBVA: page: EUR, up to 2026-09-30, ratio 1, sales $47 billion, profit $12 billion
 - PDD: page: CNY, up to 2026-09-30, ratio 4, sales $68 billion, profit $14 billion
-- BTI: page: GBP, up to 2026-06-30, ratio 1, sales $33 billion, profit $8.1 billion
+- BTI: page: GBP, up to 2026-06-30, ratio 1, sales $33 billion, profit $8.0 billion
 - ENB: page: CAD, up to 2026-09-30, ratio 1, sales $62 billion, profit $4.4 billion
 - PBR: page: USD, up to 2026-09-30, ratio 2, sales $113 billion, profit $27 billion
 - GSK: page: GBP, up to 2026-09-30, ratio 2, sales $43 billion, profit $5.5 billion
@@ -55,22 +60,27 @@ HONA (SEC figures not enough), VMRK (the two sources differ in 2025: net profit 
 - SU: page: CAD, up to 2026-09-30, ratio 1, sales $47 billion, profit $7.7 billion
 - ITUB: page: BRL, up to 2026-09-30, ratio 1, sales $30 billion, profit $8.4 billion
 - RELX: page: GBP, up to 2026-06-30, ratio 1, sales $12 billion, profit $2.9 billion
-- AMX: page: MXN, up to 2026-09-30, ratio 20, sales $49 billion, profit $4.5 billion
+- AMX: page: MXN, up to 2026-09-30, ratio 20, sales $49 billion, profit $4.6 billion
 - ARGX: page: USD, up to 2026-09-30, ratio 1, sales $5.8 billion, profit $1.9 billion
 - CNI: page: CAD, up to 2026-09-30, ratio 1, sales $12 billion, profit $3.4 billion
 - ASX: page: TWD, up to 2026-09-30, ratio 2, sales $24 billion, profit $2.3 billion
 - NTES: page: CNY, up to 2026-09-30, ratio 5, sales $17 billion, profit $4.8 billion
 - BCS: page: GBP, up to 2026-09-30, ratio 4, sales $39 billion, profit $8.9 billion
+- BRKRP: cover page: 6.375% Series A Mandatory Convertible Preferred Stock, $0.01 par value per share
 - TRP: page: CAD, up to 2026-09-30, ratio 1, sales $11 billion, profit $2.7 billion
 - WPM: page: USD, up to 2026-09-30, ratio 1, sales $3.5 billion, profit $2.1 billion
+- BMNP: cover page: 9.50% Series A Preferred Stock, par value $0.0001
 - DB: the two sources differ in 2023: net profit (Yahoo 4.274e+09, 4.772e+09, 4.892e+09; SEC 6.332e+09, 6.452e+09, 5.834e+09)
 - B: page: USD, up to 2026-09-30, ratio 1, sales $21 billion, profit $6.5 billion
+- SOMN: cover page: 2025 Series A Corporate Units
 - CCEP: page: EUR, up to 2026-06-30, ratio 1, sales $23 billion, profit $2.1 billion
 - IMO: page: CAD, up to 2026-09-30, ratio 1, sales $39 billion, profit $4.2 billion
+- HBANL: cover page: Depositary Shares (each representing a 1/40th interest in a share of 6.875% Series J Non-Cumulative, perpetual preferred stock)
 - FNV: page: USD, up to 2026-09-30, ratio 1, sales $2.4 billion, profit $1.6 billion
 - CVE: page: CAD, up to 2026-09-30, ratio 1, sales $41 billion, profit $6.0 billion
-- FER: page: EUR, up to 2025-12-31, ratio 1, sales $10 billion, profit $940 million
-- NOK: page: EUR, up to 2026-09-30, ratio 1, sales $22 billion, profit $828 million
+- BTSGU: cover page: 6.75% Tangible Equity Units
+- FER: page: EUR, up to 2025-12-31, ratio 1, sales $10.0 billion, profit $936 million
+- NOK: page: EUR, up to 2026-09-30, ratio 1, sales $22 billion, profit $824 million
 - SE: page: USD, up to 2026-09-30, ratio 1, sales $30 billion, profit $1.8 billion
 - MT: page: USD, up to 2026-09-30, ratio 1, sales $64 billion, profit $1.0 billion
 - TRI: page: USD, up to 2026-09-30, ratio 1, sales $8.0 billion, profit $1.6 billion
@@ -79,10 +89,15 @@ HONA (SEC figures not enough), VMRK (the two sources differ in 2025: net profit 
 - STM: page: USD, up to 2026-09-30, ratio 1, sales $14 billion, profit $520 million
 - ESLT: page: USD, up to 2026-09-30, ratio 1, sales $8.9 billion, profit $681 million
 - WDS: page: USD, up to 2026-06-30, ratio 1, sales $14 billion, profit $3.1 billion
+- STRC: cover page: Variable Rate Series A Perpetual Stretch Preferred Stock, $0.001 par value per share
 - AU: page: USD, up to 2026-09-30, ratio 1, sales $12 billion, profit $3.9 billion
 - ALC: page: USD, up to 2026-09-30, ratio 1, sales $11 billion, profit $666 million
+- STRF: cover page: 10.00% Series A Perpetual Strife Preferred Stock, $0.001 par value per share
 - KB: page: KRW, up to 2026-09-30, ratio 1, sales $17 billion, profit $4.6 billion
+- HBANM: cover page: Depositary Shares (each representing a 1/1000th interest in a share of 5.70% Series I Non-Cumulative, perpetual preferred stock)
 - JD: page: CNY, up to 2026-09-30, ratio 2, sales $199 billion, profit $2.4 billion
+- HBANZ: cover page: Depositary Shares (each representing a 1/1000th interest in a share of 5.50% Series L Non-Cumulative, perpetual preferred stock)
+- PPLC: cover page: Corporate Units of PPL Corporation
 - UMC: page: TWD, up to 2026-09-30, ratio 5, sales $7.7 billion, profit $2.5 billion
 - GFI: page: USD, up to 2026-06-30, ratio 1, sales $11 billion, profit $4.4 billion
 - AGNCN: the figures do not fit together
@@ -91,30 +106,46 @@ HONA (SEC figures not enough), VMRK (the two sources differ in 2025: net profit 
 - CBRS: page: USD, up to 2026-09-30, ratio 1, sales $756 million, profit -$801 million
 - AGNCP: the figures do not fit together
 - AGNCM: the figures do not fit together
+- HBANP: cover page: Depositary Shares (each representing a 1/40th interest in a share of 4.500% Series H Non-Cumulative, perpetual preferred stock)
 - AGNCZ: the figures do not fit together
 - TS: page: USD, up to 2026-09-30, ratio 2, sales $12 billion, profit $2.0 billion
 - FTS: page: CAD, up to 2026-09-30, ratio 1, sales $8.5 billion, profit $1.2 billion
 - AGNCL: the figures do not fit together
 - PUK: the two sources differ in 2025: sales (Yahoo 2.739e+10; SEC 1.149e+10)
+- MCHPP: cover page: Depositary Shares, each representing a 1/20th interest in a share of 7.50% Series A Mandatory Convertible Preferred Stock, $0.001 par value per share
 - PBA: page: CAD, up to 2026-09-30, ratio 1, sales $5.8 billion, profit $1.3 billion
 - SHG: page: KRW, up to 2026-09-30, ratio 1, sales $14 billion, profit $4.0 billion
-- CCJ: page: CAD, up to 2026-09-30, ratio 1, sales $2.4 billion, profit $276 million
+- CCJ: page: CAD, up to 2026-09-30, ratio 1, sales $2.4 billion, profit $275 million
 - PHG: page: EUR, up to 2026-09-30, ratio 1, sales $18 billion, profit $1.0 billion
 - NBIS: page: USD, up to 2026-09-30, ratio 1, sales $2.2 billion, profit $124 million
 - BAP: page: PEN, up to 2026-09-30, ratio 1, sales $7.6 billion, profit $2.2 billion
 - TCOM: page: CNY, up to 2026-06-30, ratio 1, sales $8.8 billion, profit $3.6 billion
+- SMCIP: cover page: Depositary Shares, each representing a 1/20th interest in a share of 7.00% Series A Mandatory Convertible Preferred Stock, par value $0.001
 - AER: page: USD, up to 2026-09-30, ratio 1, sales $7.9 billion, profit $3.1 billion
 - IHG: page: USD, up to 2026-06-30, ratio 1, sales $5.3 billion, profit $714 million
 - EC: page: COP, up to 2026-09-30, ratio 20, sales $38 billion, profit $4.8 billion
+- STRK: cover page: 8.00% Series A Perpetual Strike Preferred Stock, $0.001 par value per share
+- STRD: cover page: 10.00% Series A Perpetual Stride Preferred Stock, $0.001 par value per share
 - KGC: page: USD, up to 2026-09-30, ratio 1, sales $8.4 billion, profit $3.2 billion
 - GFS: page: USD, up to 2026-09-30, ratio 1, sales $7.1 billion, profit $197 million
 - BIDU: page: CNY, up to 2026-09-30, ratio 8, sales $19 billion, profit $1.2 billion
 - BEKE: page: CNY, up to 2026-09-30, ratio 3, sales $13 billion, profit $924 million
+- SOJC: cover page: Series 2017B 5.25% Junior Subordinated Notes due 2077
+- SOJD: cover page: Series 2020A 4.95% Junior Subordinated Notes due 2080
 - SMMT: the figures do not fit together
+- SOJE: cover page: Series 2020C 4.20% Junior Subordinated Notes due 2060
+- DUKB: cover page: 5.625% Junior Subordinated Debentures
+- APOS: cover page: 7.625% Fixed-Rate Resettable Junior Subordinated Notes due 2053
 - NLY: the figures do not fit together
+- VLYPN: cover page: Non-Cumulative Perpetual Preferred Stock, Series C, no par value
+- VLYPP: cover page: Non-Cumulative Perpetual Preferred Stock, Series A, no par value
 - ARCC: page: USD, up to 2026-09-30, ratio 1, sales $1.1 billion, profit $875 million
+- KKRS: cover page: 4.625% Subordinated Notes due 2061 of KKR Group Finance Co. IX LLC
+- VLYPO: cover page: Non-Cumulative Perpetual Preferred Stock, Series B, no par value
 - PS: page: USD, up to 2026-09-30, ratio 1, sales $747 million, profit -$619 million
 - AMH: page: USD, up to 2026-09-30, ratio 1, sales $1.9 billion, profit $446 million
+- SLMBP: cover page: Floating Rate Non-Cumulative Preferred Stock, Series B, par value $.20 per share
+- SREA: cover page: 5.75% Junior Subordinated Notes Due 2079, $25 par value
 - INIO: page: USD, up to 2026-09-30, ratio 1, sales $3.5 billion, profit $95 million
 - SYRE: the figures do not fit together
 - PRAX: the figures do not fit together
@@ -161,7 +192,7 @@ HONA (SEC figures not enough), VMRK (the two sources differ in 2025: net profit 
 - DYN: the figures do not fit together
 - XE: page: USD, up to 2026-09-30, ratio None, sales $175 million, profit -$261 million
 - ETHA: no figures
-- BRVE: new listing: too little to compare
+- BRVE: Yahoo has no yearly sales or profit
 - BFH: page: USD, up to 2026-09-30, ratio 1, sales $4.0 billion, profit $527 million
 - CELC: the figures do not fit together
 - NHI: page: USD, up to 2026-09-30, ratio 1, sales $456 million, profit $696 million
@@ -233,7 +264,7 @@ HONA (SEC figures not enough), VMRK (the two sources differ in 2025: net profit 
 - NRP: page: USD, up to 2026-09-30, ratio 1, sales $197 million, profit $100 million
 - ANAB: page: USD, up to 2026-03-31, ratio 1, sales $232 million, profit -$27 million
 - LMRI: no common year with the SEC record (USD)
-- CSWC: the figures do not fit together
+- CSWC: Yahoo has no yearly sales or profit
 - NEXT: the figures do not fit together
 - GPCR: the figures do not fit together
 - BXDC: Yahoo has no yearly sales or profit
@@ -264,25 +295,26 @@ HONA (SEC figures not enough), VMRK (the two sources differ in 2025: net profit 
 - SPTX: new listing: too little to compare
 - AMRC: the two sources differ in 2025: net profit (Yahoo 4.428e+07, 5.668e+07; SEC 1.858e+08, 1.736e+08)
 - OBX: new listing: too little to compare
-- SKHY: page: KRW, up to 2026-09-30, ratio 1, sales $203 billion, profit $142 billion
+- SKHY: page: KRW, up to 2026-09-30, ratio None, sales $202 billion, profit $142 billion
 - BSP: page: USD, up to 2026-09-30, ratio 1, sales $3.6 billion, profit $279 million
 - PSUS: new listing: too little to compare
 - ACCV: page: USD, up to 2026-09-30, ratio 1, sales $807 million, profit -$6.9 million
 - GAB: new listing: 3.053e+08 and 2.909e+08 of 2025 are not in the prospectus
-- WWB: new listing: too little to compare
 - PBT: new listing: too little to compare
+- WWB: new listing: too little to compare
 - FOIL: new listing: 1.076e+10 and 1.934e+07 of 2025 are not in the prospectus
-- IMC: new listing: too little to compare
 - VVVV: new listing: too little to compare
+- IMC: new listing: too little to compare
 - LIS: no figures
 - CXII: Yahoo has no yearly sales or profit
 - QSPC: new listing: too little to compare
 - AAC: Yahoo has no yearly sales or profit
 - BRTM: Yahoo has no yearly sales or profit
+- XRPN: Yahoo has no yearly sales or profit
 - GCGR: Yahoo has no yearly sales or profit
+- IPXX: Yahoo has no yearly sales or profit
 - GHXI: Yahoo has no yearly sales or profit
 - XIII: Yahoo has no yearly sales or profit
-- XRPN: Yahoo has no yearly sales or profit
 - OSPR: no figures
 - MEVO: Yahoo has no yearly sales or profit
 - CLBR: Yahoo has no yearly sales or profit
@@ -291,9 +323,9 @@ HONA (SEC figures not enough), VMRK (the two sources differ in 2025: net profit 
 - KEYY: Yahoo has no yearly sales or profit
 - YICC: Yahoo has no yearly sales or profit
 - MZYX: Yahoo has no yearly sales or profit
-- TLWR: Yahoo has no yearly sales or profit
 - IPHX: Yahoo has no yearly sales or profit
 - TBCV: new listing: too little to compare
+- TLWR: Yahoo has no yearly sales or profit
 - FDMM: Yahoo has no yearly sales or profit
 - FVAV: Yahoo has no yearly sales or profit
 - ACAA: Yahoo has no yearly sales or profit
@@ -301,11 +333,11 @@ HONA (SEC figures not enough), VMRK (the two sources differ in 2025: net profit 
 - HYAC: Yahoo has no yearly sales or profit
 - AMAC: Yahoo has no yearly sales or profit
 - CAII: Yahoo has no yearly sales or profit
-- CGCF: Yahoo has no yearly sales or profit
-- FTW: new listing: 1.922e+08 and 1.009e+08 of 2024 are not in the prospectus
 - IACQ: Yahoo has no yearly sales or profit
+- CGCF: Yahoo has no yearly sales or profit
 - WLCO: Yahoo has no yearly sales or profit
 - RREV: Yahoo has no yearly sales or profit
+- FTW: new listing: 1.922e+08 and 1.009e+08 of 2024 are not in the prospectus
 - CAES: new listing: too little to compare
 - SVIV: Yahoo has no yearly sales or profit
 - GSRV: Yahoo has no yearly sales or profit
@@ -324,8 +356,8 @@ HONA (SEC figures not enough), VMRK (the two sources differ in 2025: net profit 
 - NHIV: Yahoo has no yearly sales or profit
 - XTER: Yahoo has no yearly sales or profit
 - CATL: Yahoo has no yearly sales or profit
-- TRGS: Yahoo has no yearly sales or profit
 - THEO: Yahoo has no yearly sales or profit
+- TRGS: Yahoo has no yearly sales or profit
 - IPVV: Yahoo has no yearly sales or profit
 - OHAC: Yahoo has no yearly sales or profit
 - QADR: Yahoo has no yearly sales or profit
@@ -343,20 +375,20 @@ HONA (SEC figures not enough), VMRK (the two sources differ in 2025: net profit 
 - PALO: Yahoo has no yearly sales or profit
 - WLII: Yahoo has no yearly sales or profit
 - APMC: Yahoo has no yearly sales or profit
-- ETSS: Yahoo has no yearly sales or profit
 - BREZ: Yahoo has no yearly sales or profit
+- ETSS: Yahoo has no yearly sales or profit
 - MIAC: Yahoo has no yearly sales or profit
 - LEDR: Yahoo has no yearly sales or profit
 - BID: Yahoo has no yearly sales or profit
 - ARCL: Yahoo has no yearly sales or profit
 - BWIV: Yahoo has no yearly sales or profit
 - OCLT: Yahoo has no yearly sales or profit
-- QRED: Yahoo has no yearly sales or profit
 - WENC: Yahoo has no yearly sales or profit
+- QRED: Yahoo has no yearly sales or profit
 - GLED: Yahoo has no yearly sales or profit
 - FMAC: Yahoo has no yearly sales or profit
-- WPAC: Yahoo has no yearly sales or profit
 - PAXG: new listing: too little to compare
+- WPAC: Yahoo has no yearly sales or profit
 - FJDI: Yahoo has no yearly sales or profit
 - SCQC: Yahoo has no yearly sales or profit
 - APUR: Yahoo has no yearly sales or profit
@@ -378,15 +410,14 @@ HONA (SEC figures not enough), VMRK (the two sources differ in 2025: net profit 
 - BRKH: Yahoo has no yearly sales or profit
 - TCGX: Yahoo has no yearly sales or profit
 - EWAV: Yahoo has no yearly sales or profit
-- FFM: no figures
 - RNAQ: new listing: too little to compare
+- FFM: no figures
 - SCAT: new listing: too little to compare
 - FLSC: no figures
 - RACD: Yahoo has no yearly sales or profit
 - AMAN: Yahoo has no yearly sales or profit
-- DSC: page: CNY, up to 2026-06-30, ratio 1, sales $103 million, profit -$98 million
+- DSC: page: CNY, up to 2026-06-30, ratio None, sales $103 million, profit -$98 million
 - JTTT: Yahoo has no yearly sales or profit
-- IPXX: Yahoo has no yearly sales or profit
 - MCAH: Yahoo has no yearly sales or profit
 - PECE: Yahoo has no yearly sales or profit
 - RACV: no figures
@@ -596,20 +627,22 @@ HONA (SEC figures not enough), VMRK (the two sources differ in 2025: net profit 
 - IPHXW: no figures
 - RNAQU: new listing: too little to compare
 - RNAQW: no figures
-- QNT: value $2.2 billion against $14 billion on the exchange's list
-- ANDG: value $779 million against $5.5 billion on the exchange's list
-- TRLN: value $262 million against $1.9 billion on the exchange's list
-- ATER: value $41 million against $570 million on the exchange's list
-- TBLA: value $540 billion against $494 million on the exchange's list
+- SYM: value $4.0 billion against $21 billion on the exchange's list
+- QNT: value $2.1 billion against $14 billion on the exchange's list
+- ANDG: value $765 million against $5.5 billion on the exchange's list
+- TRLN: value $261 million against $1.9 billion on the exchange's list
+- ATER: value $37 million against $570 million on the exchange's list
+- TBLA: value $546 billion against $494 million on the exchange's list
 - SDHC: value $57 million against $365 million on the exchange's list
-- MKTW: value $55 million against $314 million on the exchange's list
-- RPAY: value $295 billion against $303 million on the exchange's list
-- AOMC: value $33 million against $223 million on the exchange's list
-- AMRN: value $4.5 billion against $222 million on the exchange's list
-- FMBM: value $152 billion against $155 million on the exchange's list
-- NTH: value $15 million against $135 million on the exchange's list
+- MKTW: value $52 million against $314 million on the exchange's list
+- ELRY: value $18 million against $306 million on the exchange's list
+- RPAY: value $293 billion against $303 million on the exchange's list
+- AOMC: value $35 million against $223 million on the exchange's list
+- AMRN: value $4.6 billion against $222 million on the exchange's list
+- FMBM: value $145 billion against $155 million on the exchange's list
+- NTH: value $14 million against $135 million on the exchange's list
 - SUPA: value $10 million against $133 million on the exchange's list
-- RMTX: value $19 million against $120 million on the exchange's list
-- NXTT: value $9.8 million against $103 million on the exchange's list
+- RMTX: value $18 million against $120 million on the exchange's list
+- NXTT: value $11 million against $103 million on the exchange's list
 
 Errors: none
