@@ -1,13 +1,13 @@
-# Data build — 2026-12-31 03:43 UTC
+# Data build — 2027-01-01 03:49 UTC
 
 | Step | Result | Detail |
 |---|---|---|
-| SEC ticker list | PASS | HTTP 200, 7932 companies |
-| SEC financials, all companies (years 2023–2025) | PASS | 8202 companies; 2025 values found — revenue 4736, cogs 2978, gross 2451, opIncome 4704, netIncome 5972, ocf 5830, capex 3601, interest 1100, assets 6254, equity 5862, debtLT 2751, debtST 1676, cash 5023, shares 5412 |
-| Gaps filled from full company records (S&P 500 + Nasdaq-100) | PASS | 204 companies had gaps, 112 numbers filled; still missing revenue/profit/assets: APA, ASML, CCEP, DTE, FER, FITB, GS, HONA, MS, RF, SKYD, SYF, SYY, TFC, TRI, VMRK, VYLR, WFC, XEL, XOM |
-| Nasdaq stock list (price, market value, industry) | FAIL | HTTP 0, 0 stocks, with industry: 0 — Nasdaq not answering; price/market value/sector kept from the previous file (2026-12-30) |
-| Companies with BOTH SEC financials and a live price | PASS | 6398 tickers (prices from the previous file) |
-| 1-year price history, S&P 500 + Nasdaq-100 | FAIL | Nasdaq not answering — skipped; kept 510 from the previous file (2026-12-30) |
-| Data file written | PASS | data/fundamentals.json, 4.9 MB, 7953 companies |
+| SEC ticker list | PASS | HTTP 200, 7769 companies |
+| SEC financials, all companies (years 2024–2026) | FAIL | 7585 companies; 2026 values found — revenue 462, cogs 354, gross 300, opIncome 444, netIncome 554, ocf 529, capex 343, interest 106, assets 17, equity 18, debtLT 10, debtST 5, cash 18, shares 679 |
+| Gaps filled from full company records (S&P 500 + Nasdaq-100) | FAIL | 511 companies had gaps, 1329 numbers filled; still missing revenue/profit/assets: ABBV, ABNB, ABT, ACGL, ADBE, ADM, AEE, AEP, AFL, AIG, AIZ, AJG, AKAM, ALAB, ALB, ALGN, ALL, ALLE, ALNY, AMD … |
+| Nasdaq stock list (price, market value, industry) | FAIL | HTTP 0, 0 stocks, with industry: 0 — Nasdaq not answering; price/market value/sector kept from the previous file (2026-12-31) |
+| Companies with BOTH SEC financials and a live price | PASS | 6383 tickers (prices from the previous file) |
+| 1-year price history, S&P 500 + Nasdaq-100 | FAIL | Nasdaq not answering — skipped; kept 510 from the previous file (2026-12-31) |
+| Data file written | PASS | data/fundamentals.json, 3.7 MB, 7488 companies |
 
-**5 of 7 steps passed.** Took 5 min.
+**3 of 7 steps passed.** Took 8 min.
