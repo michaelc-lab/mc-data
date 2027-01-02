@@ -576,13 +576,26 @@ jobs:
               return out
 
 
+          STATES = set("AL AK AZ AR CA CO CT DE DC FL GA HI ID IL IN IA KS KY LA ME MD MA MI MN MS MO MT NE NV NH NJ NM NY NC ND OH OK OR PA RI SC SD TN TX UT VT VA WA WV WI WY PR X1".split())
+
+
+          def country(a):
+              """Where the company's office is, by the SEC: "United States", "Israel", "Canada" (written there as "Ontario, Canada")."""
+              code, x = str(a.get("stateOrCountry") or "").strip(), str(a.get("stateOrCountryDescription") or "").strip()
+              if code in STATES or x in STATES or x.upper() in ("UNITED STATES", "UNITED STATES OF AMERICA"):
+                  return "United States"
+              x = "Canada" if x.endswith("Canada") else x.split(",")[0].strip()       # "Taiwan, Province of China", "Korea, Republic of"
+              x = x.title() if x.isupper() and len(x) > 3 else x
+              return x if len(x) > 3 and not x[:1].isdigit() else ("United Kingdom" if x == "UK" else None)
+
+
           def last_reports(cik):
               st, b = get("https://data.sec.gov/submissions/CIK%010d.json" % cik)
               if st != 200:
                   return st, {}
               j = json.loads(b)
               r = j["filings"]["recent"]
-              got = {"sic": j.get("sicDescription"), "fix": "", "ipo": []}
+              got = {"sic": j.get("sicDescription"), "fix": "", "ipo": [], "co": country((j.get("addresses") or {}).get("business") or {})}
               for i, form in enumerate(r["form"]):
                   if form in ("10-Q", "10-K") and form not in got and r["reportDate"][i]:
                       got[form] = {"acc": r["accessionNumber"][i], "doc": r["primaryDocument"][i], "end": r["reportDate"][i], "filed": r["filingDate"][i]}
@@ -685,7 +698,7 @@ jobs:
 
 
           def moves(j, d):
-              """[1 month, 3 months, this year, 12 months, 5 years, below the all-time high, dividend of the last 12 months / price] from the monthly history j and the daily one d. A part that is not known = None."""
+              """[1 month, 3 months, this year, 12 months, 5 years, below the all-time high, dividend of the last 12 months / price, 1 week, 6 months, 2 years, 3 years, below the high of 52 weeks, above the low of 52 weeks] from the monthly history j and the daily one d. A part that is not known = None."""
               p, now = d["meta"].get("regularMarketPrice"), d["timestamp"][-1]
               if not p or p <= 0 or j["meta"].get("currency") != "USD":
                   return None
@@ -702,13 +715,16 @@ jobs:
               for a, c, h in zip(j["timestamp"], q["close"], hi):
                   if c:
                       months[datetime.fromtimestamp(a + 43200, timezone.utc).strftime("%Y-%m")] = (c, h if h and h < 2.5 * c else c)
-              y5, m5 = last.year - 5, last.month if last.day >= 15 else last.month - 1
-              out.append(ch(months.get("%d-%02d" % ((y5, m5) if m5 else (y5 - 1, 12)), (None,))[0]))
+              def years(n):
+                  y5, m5 = last.year - n, last.month if last.day >= 15 else last.month - 1
+                  return ch(months.get("%d-%02d" % ((y5, m5) if m5 else (y5 - 1, 12)), (None,))[0])
+              out.append(years(5))
               top = max([p] + [h for c, h in months.values()] + [b for _, b in days])
               out.append(round(1 - p / top, 4) if p / top > .1 else None)       # more than 90% below: mostly another company's price of long ago
               paid = sum(x["amount"] for x in ((d.get("events") or {}).get("dividends") or {}).values() if now - x["date"] <= 365 * 86400)
               out.append(round(paid / p, 4) if paid / p < .25 else None)
-              return out
+              year = [x for a, *l in zip(d["timestamp"], d["indicators"]["quote"][0]["close"], d["indicators"]["quote"][0].get("high") or [], d["indicators"]["quote"][0].get("low") or []) if now - a <= 365 * 86400 for x in l if x and l[0] and .6 < x / l[0] < 1.7] + [p] if (last - days[0][0]).days >= 300 else []
+              return out + [ch(back(7)), ch(back(182)), years(2), years(3), round(1 - p / max(year), 4) if year else None, round(p / min(year) - 1, 4) if year else None]
 
 
           def yahoo(t):
@@ -1171,7 +1187,7 @@ jobs:
                   b = next((x for q, x in ry if abs(o(e) - o(q) - 1826) <= 20), None)
                   g5 = (a / b) ** .2 - 1 if a and b and a > 0 and b > 0 else None
               mv = v.get("mv") if date.today().toordinal() - v.get("mvd", 0) <= 5 else None
-              return [round(val / net, 2) if net > 0 else None, int(d["rev"]), int(net), r4(net / net0 - 1) if net0 and net0 > 0 else None, None if bank or d.get("fcf") is None else int(d["fcf"]), r4(d["buy"] / val) if d.get("buy") is not None else None, r4(g5)] + (mv or [None] * 7)
+              return [round(val / net, 2) if net > 0 else None, int(d["rev"]), int(net), r4(net / net0 - 1) if net0 and net0 > 0 and net > 0 else None, None if bank or d.get("fcf") is None else int(d["fcf"]), r4(d["buy"] / val) if d.get("buy") is not None and 0 <= d["buy"] / val < .4 else None, r4(g5)] + ((mv or []) + [None] * 13)[:13] + [v.get("co") or None, None if bank or d.get("cash") is None else int(d["cash"]), None if bank or d.get("debt") is None else int(d["debt"])]
 
 
           def find(ms, state):
@@ -1224,9 +1240,10 @@ jobs:
                       key = "%d|%s|%s" % (VERSION, rep.get("10-Q", {}).get("acc"), rep.get("10-K", {}).get("acc"))
                       key += "".join("|" + x for x in [rep.get("fix"), (rep.get("ipo") or [{}])[0].get("acc"), "" if "10-K" in rep else rep.get("year", {}).get("acc")] if x)
                       path = "%s/%s.json" % (OUT, m["t"])
-                      again = s.get("src") and date.today().toordinal() % 3 == 0      # quarters from the second source: looked at every third day
+                      again = (s.get("src") or not s.get("ok") and (m.get("mcap") or 0) >= 2e10) and date.today().toordinal() % 3 == 0      # quarters from the second source: looked at every third day, also for a large company without a page
                       if s.get("key") == key and (s.get("pe") or not s.get("ok")) and not again:
                           n["unchanged"] += 1
+                          s["co"] = rep.get("co") or s.get("co")
                           if s.get("ok"):                         # the price of today, and a split since the last report
                               y, doc = yahoo(m["t"]), load(path, None)
                               if y and doc and y.get("cur") == "USD":
@@ -1259,6 +1276,9 @@ jobs:
                           if (m.get("mcap") or 0) >= 1e10:
                               WHY[m["t"]] = "cover page: " + str(b["titles"].get(m["t"]) or b["titles"])[:160]
                           b = None
+                      if not b and s.get("ok") and s.get("src") and s.get("key") == key and os.path.exists(path):
+                          n["second source changed its mind, the page stays"] += 1      # the same report as last time, checked then (Itau, Jan 2 2027)
+                          continue
                       if not b:
                           state[m["t"]] = {"key": key, "ok": 0}
                           n["figures not enough"] += m["cik"] in by and not by[m["cik"]][1]
@@ -1284,6 +1304,7 @@ jobs:
                       with open(path, "w") as f:
                           json.dump(slim(doc), f, separators=(",", ":"), ensure_ascii=False)
                       state[m["t"]] = {"key": key, "ok": 1, "pe": int(y is not None), "sp": m.get("sp", 0), "n": m["n"], "i": doc["i"], "rev": SIG(float(b["rev"])), "eps": doc["eps"] and SIG(float(doc["eps"])), "pe_eps": core_eps(doc), "g": b["g"] and SIG(b["g"]), "m": SIG(b["bk"]["roe"]) if b["bank"] and b["bk"].get("roe") else b["m"] and SIG(b["m"]), "bank": int(b["bank"]), "sic": b.get("sic"), "val": val and SIG(float(val)), "p": y["p"] if y and y.get("p") and y.get("cur") == "USD" else None, "cik": m["cik"], "src": b.get("src")}
+                      state[m["t"]]["co"] = rep.get("co")
                       if y and y.get("mv") or s.get("mv"):
                           state[m["t"]].update(mv=y["mv"] if y and y.get("mv") else s["mv"], mvd=date.today().toordinal() if y and y.get("mv") else s.get("mvd", 0))
                       n["built"] += 1
