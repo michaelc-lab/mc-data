@@ -96,6 +96,7 @@ jobs:
           No direction (bullish/bearish) is ever assigned: the scanner says WHAT happened and how widely it is reported.
           Standard library only, except pandas+lxml for reading the S&P 500 list from Wikipedia.
           """
+          import collections
           import html
           import io
           import json
@@ -795,6 +796,7 @@ jobs:
           # whose link is opened first when several have the same story: the ones that can usually be read without a subscription
           FREE_FIRST = {"Reuters": 1, "CNBC": 0, "AP": 0, "BBC": 0, "CNN": 0, "NPR": 0, "CBS News": 0, "NBC News": 0, "ABC News": 0, "Axios": 0, "TechCrunch": 0, "Fox Business": 0, "The Guardian": 0, "Politico": 0}
           SITES_A = "site:reuters.com OR site:cnbc.com OR site:apnews.com OR site:bloomberg.com OR site:wsj.com OR site:ft.com OR site:barrons.com OR site:marketwatch.com"
+          SITES_C = "site:npr.org OR site:cbsnews.com OR site:nbcnews.com OR site:abcnews.go.com OR site:politico.com OR site:theguardian.com OR site:bbc.co.uk"
           SITES_B = "site:nytimes.com OR site:washingtonpost.com OR site:economist.com OR site:axios.com OR site:cnn.com OR site:bbc.com OR site:techcrunch.com OR site:theverge.com OR site:foxbusiness.com"
           # used only when the market values cannot be read
           TOP_FALLBACK = ("AAPL GOOGL MSFT NVDA AMZN META AVGO TSLA LLY BRK.B WMT MU JPM V AMD JNJ XOM MA ABBV CSCO COST PLTR KO PG CVX PANW ORCL GE MRK HD BAC UNH INTC PM RTX TMO ANET IBM MS AMGN TXN CAT NFLX CRWD AMAT LRCX GS LIN WFC "
@@ -854,7 +856,7 @@ jobs:
 
           # the daily "Wall Street ends higher" report is old news after a day and a half, and there is none on a weekend
           MARKET_WRAP = re.compile(r"\b(wall street|u\.?s\.? stocks?|stocks|s&p 500|nasdaq|dow)\b.{0,40}\b(ends?|closes?|clos(es|ed)|fall|falls|fell|rise|rises|rose|rally|rallies|gains?|slides?|slips?|drops?|climbs?|advances?|jumps?|tumbles?|higher|lower|eyes)\b|treasur(y|ies) .{0,20}(rises?|falls?)", re.I)
-          FED_WORD, US_WORD = re.compile(r"\b(neighbou?rs?|well|are|is|be|being|were|get|got|kids?|children) fed\b", re.I), re.compile(r"\bus\b")
+          FED_WORD, US_WORD = re.compile(r"\b(neighbou?rs?|well|are|is|be|being|were|get|got|kids?|children|just|never|always|was) fed\b|\bfed (up|that|them|him|her|us|me)\b", re.I), re.compile(r"\bus\b")
           RATING = re.compile(r"credit rating|\bdowngrade", re.I)
           QUESTION_HEAD = re.compile(r"^(how|why|what|will|is|are|the|inside|experts)\b", re.I)
 
@@ -897,6 +899,17 @@ jobs:
               name = lambda m: (ALIASES.get(m["ticker"]) or [clean_name(re.sub(r"\s*\((class|series).*$", "", m["name"], flags=re.I))])[0].replace("Visa Inc", "Visa")
               half = int(NOW.timestamp() // 1800) % 2
               todo = ['(%s) (%s)' % (q, s) for q in ('"Federal Reserve" OR inflation OR "jobs report" OR unemployment', '"US economy" OR tariffs OR recession OR GDP OR "consumer spending"') for s in (SITES_A, SITES_B)]
+              world = 'Iran OR Hormuz OR Ukraine OR Taiwan OR ceasefire OR "military strikes" OR sanctions'
+              todo[2:2] = ['(%s) (%s)' % (world, s) for s in (SITES_A, SITES_B, SITES_C)] + ['("oil prices" OR crude OR OPEC) (%s)' % s for s in (SITES_A, SITES_B)]
+              for topic in ('WORLD', 'BUSINESS', 'NATION'):      # Google's front pages: what nobody thought of asking for
+                  if GOOGLE_STATE["off"]:
+                      break
+                  st, body = fetch('https://news.google.com/rss/headlines/section/topic/%s?hl=en-US&gl=US&ceid=US:en' % topic, timeout=15, tries=1)
+                  if st == 200:
+                      items += parse_rss(body, 'Google News')
+                  GOOGLE_STATE["fails"] = 0 if st == 200 else GOOGLE_STATE["fails"] + 1
+                  if GOOGLE_STATE["fails"] >= 3:
+                      GOOGLE_STATE["off"] = True
               todo += ['"%s" (%s)' % (name(m), SITES_A) for i, m in enumerate(top) if first_time or i % 2 == half]
               todo += ['"%s" (%s)' % (name(m), SITES_B) for i, m in enumerate(top[:30] + top[100:104]) if first_time or i % 2 != half]
               for q in todo:
@@ -995,10 +1008,67 @@ jobs:
 
 
           def economy_story(title):
-              if FED_WORD.search(title) or US_WORD.search(title):
+              if FED_WORD.search(title) or US_WORD.search(title) or re.search(r"\bfed\b", title):      # "You were just fed that stuff" is not the Fed (Jan 2 2027)
                   return False
               return len(title.split()) >= 5 and bool(ECO_TOPIC.search(title)) and bool(ECO_US.search(title)) and not ECO_ABROAD.search(re.sub(r"\btrade\b.*", "", title) if "china" in title.lower() else title) \
                   and not (ECO_NOT.search(title) or NOT_NEWS.search(title) or SIDE_STORY.search(title))
+
+
+          # ── events in the world that move the markets (Jan 2 2027: the strikes on Iran were missing): wars, ceasefires, sanctions, oil, shocks. Shown only when several newsrooms have them ──
+          WORLD_PLACE = [(k, re.compile(rx, re.I)) for k, rx in [
+              ("Iran", r"\b(iran\w*|tehran|hormuz|khamenei|irgc|revolutionary guards?)\b"), ("Taiwan", r"\b(taiwan\w*|taipei)\b"), ("Russia", r"\b(russia\w*|ukrain\w*|kremlin|putin|kyiv|moscow|zelensk\w+)\b"), ("North Korea", r"\b(north korea\w*|pyongyang|kim jong)\b"),
+              ("Israel", r"\b(israel\w*|gaza|hezbollah|lebanon|hamas|houthis?|red sea|yemen|syria\w*|iraq\w*)\b"), ("Gulf", r"\b(saudi\w*|qatar\w*|emirates|uae|kuwait\w*|bahrain|gulf states?|persian gulf)\b"), ("Venezuela", r"\b(venezuel\w+|caracas)\b"), ("Cuba", r"\b(cuban?|havana)\b"),
+              ("India and Pakistan", r"\bpakistan\w*\b"), ("China", r"\b(china|chinese|beijing|south china sea)\b"), ("NATO", r"\b(nato|greenland)\b"), ("World", r"\b(middle east|world war)\b")]]
+          WORLD_ACT = re.compile(r"\b(strikes?|struck|air ?strikes?|attack(s|ed)?|bomb(s|ed|ing|ings)?|missiles?|drones?|wars?|inva(sion|de|des|ded|ding)|offensive|hostilities|retaliat\w+|retaliation|ceasefire|cease-fire|truce|peace (deal|talks|plan|agreement)|blockades?|sanctions?|"
+                                 r"escalat\w+|troops|military (action|operation|campaign|conflict|strikes?)|coup|martial law|mobili[sz]\w+|tankers?|(closes?|reopens?|blocks?) (the )?strait|nuclear (deal|sites?|facilit\w+|weapons?|test))\b", re.I)
+          WORLD_US = re.compile(r"\b(u\.?s\.?|trump|pentagon|washington|white house|america\w*|israel\w*|nato|oil|crude|markets?|stocks|economy|investors?|supreme leader|strait|hormuz|declares? war|world war|nuclear)\b", re.I)
+          OIL_HEAD = re.compile(r"^(\W*[\w$.'’-]+\W+){0,4}?(oil|brent|crude|opec\+?)\b", re.I)
+          OIL_MOVE = re.compile(r"\b(opec\+?|prices?|futures|supply|supplies|output|markets?|barrels?|brent|crude|reserves?|jumps?|surges?|soars?|spikes?|climbs?|rises?|rose|falls?|fell|plunges?|tumbles?|slides?|sinks?|drops?)\b", re.I)
+          SHOCKS = [(k, re.compile(rx, re.I)) for k, rx in [
+              ("The president", r"\b(trump|president|vance)\b.{0,40}\b(shot|assassinat\w+|resigns?|resigned|dies|dead|died|hospitali[sz]ed|impeached|removed from office|sworn in)\b"), ("Banks", r"\bbank (failures?|collapses?|runs?|bailouts?)\b|\b(regulators|fdic) (seize|take over|shut)\w*\b|\bbanking crisis\b"),
+              ("Markets halted", r"\btrading (is |was )?(halted|suspended)\b|\bcircuit breakers?\b|\bstock market crash\b|\bblack monday\b"), ("US debt", r"\b(u\.?s\.?|america['’]?s?) (credit rating|debt default|defaults?)\b|\b(moody['’]s|fitch|s&p) (cuts|downgrades|strips) (the )?(u\.?s|america)"),
+              ("Pandemic", r"\bpandemic\b.{0,40}\b(declare[sd]?|emergency|outbreak|spread\w*)\b|\b(declares?|global health) .{0,30}(pandemic|emergency)\b"), ("Terror", r"\bterror(ist)? attack\b"), ("Emergency", r"\bnational emergency\b"), ("Cyber attack", r"\b(massive|major|nationwide) (cyber ?attack|blackout|power outage)\b")]]
+          WORLD_NOT = re.compile(r"\b(movies?|film|documentary|box office|oscars?|netflix|series|book|novel|art|museum|recipe|world cup|olympic\w*|soccer|football|fifa|visas?|student|professor|podcast|photos?|pictures|maps?|timeline|explained|explainer|fact[- ]check|poll|quiz|history|anniversary|remember\w*|essential oil|olive oil|palm oil|cooking oil)\b|"
+                                 r"^(live|watch|listen|opinion|analysis|in pictures|what (to know|we know)|who (is|was)|how |why )|live updates|what we know|what to know|key takeaways|takeaways|\?$", re.I)
+          WORLD_MIN = {"Oil": 2}      # the others: at least 3 newsrooms
+
+
+          def world_key(title):
+              """What a headline about the world belongs to: Iran, Oil ... or None."""
+              if len(title.split()) < 5 or WORLD_NOT.search(title) or US_WORD.search(re.sub(r"\bUS\b", "", title)):
+                  return None
+              for k, rx in SHOCKS:
+                  if rx.search(title):
+                      return k
+              place = next((k for k, rx in WORLD_PLACE if rx.search(title)), None)
+              if OIL_HEAD.search(title) and OIL_MOVE.search(title) and not NOT_NEWS.search(title):
+                  return "Oil"
+              return place if place and WORLD_ACT.search(re.sub(r"\btrade[- ](war|truce|deal)s?\b|\bprice wars?\b", "", title, flags=re.I)) and WORLD_US.search(title) else None
+
+
+          def world_story(key, rows):
+              """One story for everything about one event: the headline most newsrooms agree with inside 12 hours; an older one weighs less."""
+              words = {id(r): story_words(r["headline"]) for r in rows}
+              near = lambda a: [r for r in rows if abs((r["time"] - a["time"]).total_seconds()) <= 12 * 3600]
+              like = lambda a, b: a is b or same_story(words[id(a)], words[id(b)]) or len(words[id(a)] & words[id(b)]) >= 3
+              best, top = None, -1
+              for a in rows:
+                  about = near(a)
+                  n = len({r["source"] for r in about})
+                  agree = len({r["source"] for r in about if like(a, r)})
+                  score = (n + 2 * agree) * 0.5 ** ((NOW - a["time"]).total_seconds() / 86400) * (0.8 if QUESTION_HEAD.search(a["headline"]) or len(a["headline"]) > 110 else 1) - 0.05 * FREE_FIRST.get(a["source"], 2)
+                  if score > top:
+                      best, top = a, score
+              newest = {}
+              for r in sorted(near(best), key=lambda r: (like(best, r), r["time"])):      # one report per newsroom, rather the one that says the same
+                  newest[r["source"]] = r
+              newest[best["source"]] = best
+              rep = [best] + [r for r in newest.values() if r is not best]
+              if len(rep) < WORLD_MIN.get(key, 3):
+                  return None
+              return {"headline": best["headline"], "url": best["url"], "source": best["source"], "time": best["time"].isoformat(), "first": min(r["time"] for r in rep).isoformat(), "sourceCount": len(rep), "world": key,
+                      "reports": [{"source": r["source"], "url": r["url"], "headline": r["headline"], "time": r["time"].isoformat()} for r in rep[:14]]}
+
 
 
           def same_story(a, b):
@@ -1008,7 +1078,7 @@ jobs:
 
           def pick_stories(items, names, prev=None):
               """items: [{title, url, time, source}] → (company stories, economy stories). prev: the same lists of the last run, so a story stays for 5 days (a big company story for 14)."""
-              cutoff, found, seen = NOW - timedelta(hours=COMPANY_HOURS), [], set()
+              cutoff, found, seen, world = NOW - timedelta(hours=COMPANY_HOURS), [], set(), collections.defaultdict(list)
               pool = [{"title": r["headline"], "url": r["url"], "time": datetime.fromisoformat(r["time"]), "source": r["source"]} for s in (prev or []) for r in s.get("reports", [])]
               for s in list(items) + pool:
                   src, title, tm = newsroom(s.get("source")), re.sub(r"^(exclusive|update \d)\s*[|:-]\s*", "", (s.get("title") or "").strip(), flags=re.I), s.get("time")
@@ -1019,10 +1089,21 @@ jobs:
                       continue
                   seen.add((src, norm_title(title)))
                   t = company_story(title, names)
-                  if not t and tm >= NOW - timedelta(hours=STORY_HOURS) and economy_story(title):
-                      t = "ECONOMY"
+                  if not t and tm >= NOW - timedelta(hours=STORY_HOURS):
+                      k = world_key(title)
+                      if k:
+                          world[k].append({"headline": title, "url": s.get("url") or "", "source": src, "time": tm})
+                          continue
+                      t = "ECONOMY" if economy_story(title) else None
                   if t:
                       found.append({"t": t, "headline": title, "url": s.get("url") or "", "source": src, "time": tm})
+              big_world = []
+              for k, rows in world.items():
+                  w = world_story(k, rows)
+                  if w:
+                      big_world.append(w)
+                  else:      # too few newsrooms for an event in the world: an ordinary headline about the American economy may still be one
+                      found += [dict(r, t="ECONOMY") for r in rows if economy_story(r["headline"])]
               groups = []
               for r in sorted(found, key=lambda r: r["time"]):
                   own = {"nvidia"} if r["t"] == "NVDA" else set() if r["t"] == "ECONOMY" else story_words(names.top[r["t"]]["name"] + " " + " ".join(ALIASES.get(r["t"], [])))
@@ -1033,7 +1114,7 @@ jobs:
                       g["w"].append(w)
                   else:
                       groups.append({"t": r["t"], "w": [w], "list": [r]})
-              company, economy = [], []
+              company, economy = [], big_world
               for g in groups:
                   newest = {}
                   for r in g["list"]:
