@@ -1,0 +1,196 @@
+# Dates and estimates of the coming earnings reports, S&P 500 only. Two free sources (Yahoo, Nasdaq); the website shows what they agree on.
+# Runs by itself every day, and once right after this file is uploaded. Writes data/earnings.json. No keys, no holdings: every company of the index is asked.
+name: Earnings dates
+on:
+  workflow_dispatch:
+  push:
+    paths: [".github/workflows/earnings.yml"]
+  schedule:
+    - cron: "17 5 * * *"
+    - cron: "17 20 * * 1-5"
+permissions:
+  contents: write
+concurrency:
+  group: earnings
+jobs:
+  earnings:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Read the dates and estimates
+        run: |
+          cat > /tmp/earn.py <<'PYEOF'
+          import gzip, http.cookiejar, json, os, sys, time, urllib.parse, urllib.request
+          from datetime import date, datetime, timedelta, timezone
+          from zoneinfo import ZoneInfo
+          NY, OUT, DAYS = ZoneInfo("America/New_York"), "data/earnings.json", 50
+          UA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Safari/605.1.15"
+          jar = http.cookiejar.CookieJar()
+          opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(jar))
+          log = []
+
+
+          def get(url, headers=None, tries=3, timeout=30):
+              st, body = 0, b""
+              for i in range(tries):
+                  try:
+                      r = opener.open(urllib.request.Request(url, headers=dict({"User-Agent": UA, "Accept": "application/json,text/plain,*/*", "Accept-Language": "en-US,en;q=0.9"}, **(headers or {}))), timeout=timeout)
+                      b = r.read()
+                      return r.status, gzip.decompress(b) if b[:2] == b"\x1f\x8b" else b
+                  except urllib.error.HTTPError as e:
+                      st, body = e.code, e.read()[:300]
+                      if e.code in (401, 403, 404):
+                          break
+                  except Exception as e:
+                      st, body = 0, str(e).encode()[:300]
+                  time.sleep(2 * (i + 1))
+              return st, body
+
+
+          def num(x):
+              try:
+                  s = str(x).replace("$", "").replace(",", "").strip()
+                  return round(-float(s.strip("()")) if s.startswith("(") else float(s), 4)
+              except ValueError:
+                  return None
+
+
+          def raw(x):
+              return x.get("raw") if isinstance(x, dict) else x
+
+
+          def day(ts):
+              return datetime.fromtimestamp(ts, NY).date().isoformat() if isinstance(ts, (int, float)) and ts > 0 else None
+
+
+          def nasdaq(mine, today):
+              """One page a day: date, average estimate, number of analysts."""
+              out, ok, asked = {}, 0, 0
+              for i in range(DAYS):
+                  d = today + timedelta(days=i)
+                  if d.weekday() > 4:
+                      continue
+                  asked += 1
+                  st, b = get("https://api.nasdaq.com/api/calendar/earnings?date=" + d.isoformat(), {"Origin": "https://www.nasdaq.com", "Referer": "https://www.nasdaq.com/"}, tries=2)
+                  try:
+                      rows = ((json.loads(b).get("data") or {}).get("rows")) or []
+                      ok += st == 200
+                  except ValueError:
+                      rows = []
+                  if i == 0 or st != 200 and len(log) < 12:
+                      log.append("nasdaq %s: HTTP %s, %d rows %s" % (d, st, len(rows), "" if st == 200 else b[:120].decode("utf8", "replace")))
+                  for r in rows:
+                      t = str(r.get("symbol") or "").upper().replace("/", ".").replace("-", ".")
+                      if t in mine and t not in out:
+                          out[t] = {"d": d.isoformat(), "e": num(r.get("epsForecast")), "n": num(r.get("noOfEsts")), "q": r.get("fiscalQuarterEnding")}
+                  if asked >= 4 and not ok:
+                      break
+                  time.sleep(.4)
+              log.append("nasdaq: %d of %d days answered, %d companies" % (ok, asked, len(out)))
+              return out
+
+
+          def yahoo(mine, today):
+              """The date (confirmed or only expected) and the average, lowest and highest estimate with the number of analysts."""
+              get("https://fc.yahoo.com/", tries=1)
+              if not len(jar):
+                  get("https://finance.yahoo.com/quote/AAPL/", {"Accept": "text/html"}, tries=1)
+              crumb = ""
+              for h in ("query1", "query2"):
+                  st, b = get("https://%s.finance.yahoo.com/v1/test/getcrumb" % h)
+                  if st == 200 and b and len(b) < 40 and b"<" not in b:
+                      crumb = b.decode()
+                      break
+              log.append("yahoo: cookies %d, crumb %s (HTTP %s)" % (len(jar), "yes" if crumb else "no", st))
+              if not crumb:
+                  return {}
+              out, c, names = {}, urllib.parse.quote(crumb), sorted(mine)
+              for i in range(0, len(names), 100):
+                  st, b = get("https://query1.finance.yahoo.com/v7/finance/quote?symbols=%s&crumb=%s" % (urllib.parse.quote(",".join(t.replace(".", "-") for t in names[i:i + 100])), c))
+                  try:
+                      res = json.loads(b)["quoteResponse"]["result"]
+                  except (ValueError, KeyError, TypeError):
+                      log.append("yahoo quotes %d: HTTP %s %s" % (i, st, b[:120].decode("utf8", "replace")))
+                      continue
+                  for q in res:
+                      t = str(q.get("symbol") or "").replace("-", ".")
+                      a, z = q.get("earningsTimestampStart") or q.get("earningsTimestamp"), q.get("earningsTimestampEnd")
+                      if t in mine and day(a):
+                          out[t] = {"d": day(a), "z": day(z) or day(a), "s": 0 if q.get("isEarningsDateEstimate") else 1 if "isEarningsDateEstimate" in q else None}
+                  time.sleep(.5)
+              log.append("yahoo: dates of %d companies" % len(out))
+              last, n, bad = (today + timedelta(days=DAYS)).isoformat(), 0, 0
+              for t in sorted(t for t, x in out.items() if today.isoformat() <= x["z"] and x["d"] <= last):
+                  st, b = get("https://query2.finance.yahoo.com/v10/finance/quoteSummary/%s?modules=calendarEvents,earningsTrend&crumb=%s" % (t.replace(".", "-"), c), tries=2)
+                  try:
+                      r = json.loads(b)["quoteSummary"]["result"][0]
+                      e = (r.get("calendarEvents") or {}).get("earnings") or {}
+                      x = out[t]
+                      x.update(e=raw(e.get("earningsAverage")), lo=raw(e.get("earningsLow")), hi=raw(e.get("earningsHigh")))
+                      ds = [day(raw(v)) for v in e.get("earningsDate") or []]
+                      if ds and ds[0]:
+                          x.update(d=ds[0], z=ds[-1] or ds[0])
+                      if "isEarningsDateEstimate" in e:
+                          x["s"] = 0 if e["isEarningsDateEstimate"] else 1
+                      for p in (r.get("earningsTrend") or {}).get("trend") or []:
+                          if p.get("period") == "0q":
+                              x["n"], x["q"], x["e0"] = raw((p.get("earningsEstimate") or {}).get("numberOfAnalysts")), p.get("endDate"), raw((p.get("earningsEstimate") or {}).get("avg"))
+                      n += 1
+                  except (ValueError, KeyError, TypeError, IndexError, AttributeError):
+                      bad += 1
+                      if bad <= 3:
+                          log.append("yahoo %s: HTTP %s %s" % (t, st, b[:120].decode("utf8", "replace")))
+                      if bad >= 15 and not n:
+                          break
+                  time.sleep(.25)
+              log.append("yahoo: estimates of %d companies, %d failed" % (n, bad))
+              return out
+
+
+          def main():
+              try:
+                  sp = [m["t"] for m in json.load(open("data/analysis/_sp.json"))]
+              except Exception:
+                  sp = []
+              if len(sp) < 450:
+                  raise SystemExit("the S&P 500 list is not there")
+              mine, today = set(sp), datetime.now(NY).date()
+              try:
+                  before = json.load(open(OUT))
+              except Exception:
+                  before = {}
+              now = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+              doc = {"at": now, "sp": sorted(sp), "log": log}
+              for k, f in (("nasdaq", nasdaq), ("yahoo", yahoo)):
+                  try:
+                      got = f(mine, today)
+                  except Exception as e:
+                      got = {}
+                      log.append("%s: %s %s" % (k, type(e).__name__, e))
+                  enough = len(got) >= (60 if k == "nasdaq" else 300)
+                  # a source that does not answer keeps its last list, with the date of that list
+                  doc[k], doc[k + "At"] = (got, now) if enough or not before.get(k) else (before[k], before.get(k + "At"))
+              os.makedirs("data", exist_ok=True)
+              json.dump(doc, open(OUT, "w"), separators=(",", ":"), sort_keys=True)
+              print("\n".join(log))
+
+
+          if __name__ == "__main__":
+              main()
+          PYEOF
+          python3 /tmp/earn.py
+      - name: Save
+        run: |
+          git config user.name "earnings"
+          git config user.email "actions@users.noreply.github.com"
+          git add data/earnings.json
+          git commit -q -m "Earnings dates" || exit 0
+          for i in 1 2 3 4 5; do
+            git pull --rebase -q origin main && git push -q origin HEAD:main && exit 0
+            sleep $((i * 5))
+          done
+          exit 1
