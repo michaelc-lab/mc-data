@@ -1,4 +1,4 @@
-# Dates and estimates of the coming earnings reports, S&P 500 only. Two free sources (Yahoo, Nasdaq); the website shows what they agree on.
+# Dates and estimates of the coming earnings reports, S&P 500 only: the company's own announcement (press), Nasdaq (with "confirmed" or "calculated"), Yahoo when it answers.
 # Runs by itself every day, and once right after this file is uploaded. Writes data/earnings.json. No keys, no holdings: every company of the index is asked.
 name: Earnings dates
 on:
@@ -15,7 +15,7 @@ concurrency:
 jobs:
   earnings:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -24,7 +24,8 @@ jobs:
       - name: Read the dates and estimates
         run: |
           cat > /tmp/earn.py <<'PYEOF'
-          import gzip, http.cookiejar, json, os, sys, time, urllib.parse, urllib.request
+          import gzip, html, http.cookiejar, json, os, re, sys, time, urllib.parse, urllib.request
+          from email.utils import parsedate_to_datetime
           from datetime import date, datetime, timedelta, timezone
           from zoneinfo import ZoneInfo
           NY, OUT, DAYS = ZoneInfo("America/New_York"), "data/earnings.json", 50
@@ -94,14 +95,127 @@ jobs:
               return out
 
 
+          def status(nas, today):
+              """Nasdaq's page of one company says whether the company announced the date ("expected*") or an algorithm worked it out."""
+              n, sure, fail, first = 0, 0, 0, None
+              for t, x in sorted(nas.items(), key=lambda k: k[1]["d"]):
+                  if x["d"] > (today + timedelta(days=45)).isoformat():
+                      break
+                  st, b = get("https://api.nasdaq.com/api/analyst/%s/earnings-date" % t, {"Origin": "https://www.nasdaq.com", "Referer": "https://www.nasdaq.com/"}, tries=2)
+                  try:
+                      d = json.loads(b).get("data") or {}
+                  except ValueError:
+                      d = {}
+                  text = str(d.get("reportText") or "")
+                  if first is None:
+                      first = "nasdaq status %s: HTTP %s %s | %s" % (t, st, d.get("announcement"), text[:260])
+                  if text:
+                      n += 1
+                      x["s"] = 0 if "algorithm" in text else 1
+                      sure += x["s"]
+                      m = re.search(r"(\d\d)/(\d\d)/(20\d\d)", text)
+                      if m:
+                          x["sd"] = "%s-%s-%s" % (m[3], m[1], m[2])
+                  elif st != 200:
+                      fail += 1
+                      if fail >= 6 and not n:
+                          break
+                  time.sleep(.25)
+              log.append(first or "nasdaq status: nobody asked")
+              log.append("nasdaq status: %d companies, %d dates confirmed by the company" % (n, sure))
+
+
+          MON = {m: i + 1 for i, m in enumerate("jan feb mar apr may jun jul aug sep oct nov dec".split())}
+          DATE = r"(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.? (\d{1,2})(?:st|nd|rd|th)?(?:,? (20\d\d))?"
+          SAYS = re.compile(r"\b(release|releases|released|report|reports|announce|announces|issue|post|publish|host|hosts|hold|webcast|discuss|review|schedule[sd]?|set|sets|date|call)\b", re.I)
+          WHAT = re.compile(r"\b(earnings|(financial |quarter\w* |operating |full[- ]year |year[- ]end )?results)\b", re.I)
+          QUART = re.compile(r"\b((first|second|third|fourth)[- ]quarter|q[1-4]\b|full[- ]year|year[- ]end|fiscal)", re.I)
+          NOPE = re.compile(r"\b(preview|what to expect|estimates?|analysts?|expects?|expected|consensus|options|price target|should you|buy|here's|investors should|dividend|ahead of|beat|beats|miss)\b", re.I)
+          WIRE = re.compile(r"business ?wire|pr ?newswire|globe ?newswire|stock ?titan|quantisnow|investor|marketscreener|stockhouse|accesswire|morningstar|yahoo|tradingview|barchart|financialcontent|benzinga|nasdaq", re.I)
+
+
+          def said(text, today, seen):
+              """The day of the results in an announcement: the date that stands nearest after "results / earnings ... on". None when it is not clear."""
+              best = None
+              for m in re.finditer(DATE, text, re.I):
+                  mo, dd = MON[m[1][:3].lower()], int(m[2])
+                  try:
+                      d = date(int(m[3]), mo, dd) if m[3] else next(x for x in (date(today.year, mo, dd), date(today.year + 1, mo, dd)) if x >= seen - timedelta(days=1))
+                  except (ValueError, StopIteration):
+                      continue
+                  if not today <= d <= today + timedelta(days=75) or d.weekday() > 4:
+                      continue
+                  before = text[max(0, m.start() - 170):m.start()]
+                  w = [x.end() for x in WHAT.finditer(before)]
+                  if not w or not SAYS.search(before):
+                      continue
+                  gap = before[w[-1]:]
+                  score = len(gap) + (60 if re.search(r"\b(call|webcast)\b", gap, re.I) else 0)
+                  if best is None or score < best[0]:
+                      best = (score, d.isoformat())
+              return best[1] if best else None
+
+
+          def press(names, today, before):
+              """The company's own words: "X to report fourth quarter results on January 21". Found once = kept until the day is over."""
+              out = {t: x for t, x in (before or {}).items() if t in names and x.get("d", "") >= today.isoformat()}
+              bing, goog, bad = 0, 0, {"bing": 0, "google": 0}
+              first = {}
+              for t, name in names.items():
+                  if t in out:
+                      continue
+                  short = re.sub(r"\s*\((class|series).*$|,? (inc|corp|corporation|company|co|plc|ltd|group|holdings)\.?$", "", name, flags=re.I).strip()
+                  word = re.sub(r"[^a-z0-9]", "", short.lower())
+                  found = []
+                  for src, url in (("bing", "https://www.bing.com/news/search?format=rss&q=" + urllib.parse.quote('"%s" quarter results date conference call' % short)),
+                                   ("google", "https://news.google.com/rss/search?hl=en-US&gl=US&ceid=US:en&q=" + urllib.parse.quote('"%s" ("to report" OR "to release" OR "to announce" OR "to host" OR "release date" OR "announces") quarter (results OR earnings) when:50d' % short))):
+                      if bad[src] >= 5 or found or src == "google" and goog >= 140:
+                          continue
+                      st, b = get(url, {"Accept": "application/rss+xml,text/xml,*/*"}, tries=1)
+                      items = re.findall(r"<item>(.*?)</item>", b.decode("utf8", "replace"), re.S) if st == 200 else []
+                      bad[src] = 0 if items or st == 200 else bad[src] + 1
+                      if src == "bing":
+                          bing += 1
+                      else:
+                          goog += 1
+                      if src not in first:
+                          first[src] = "%s %s: HTTP %s, %d items, %s" % (src, t, st, len(items), re.sub(r"<[^>]+>", " ", html.unescape(items[0]))[:220].replace("\n", " ") if items else b[:120].decode("utf8", "replace"))
+                      for it in items:
+                          tag = lambda k: re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", html.unescape(html.unescape((re.search(r"<%s[^>]*>(.*?)</%s>" % (k, k), it, re.S) or ["", ""])[1].replace("<![CDATA[", "").replace("]]>", ""))))).strip()
+                          title, desc, who = tag("title"), tag("description"), tag("News:Source") or tag("source")
+                          try:
+                              when = parsedate_to_datetime(tag("pubDate")).date()
+                          except Exception:
+                              continue
+                          text = title + ". " + (desc if not desc.startswith(title[:40]) else "")
+                          flat = re.sub(r"[^a-z0-9]", "", title.lower())
+                          if (today - when).days > 75 or not (word[:12] in flat or re.search(r"[:(] ?%s\)" % re.escape(t), text)) or NOPE.search(title) or not WHAT.search(title) or not QUART.search(text):
+                              continue
+                          d = said(text, today, when)
+                          if d:
+                              found.append({"d": d, "x": text[:200], "w": who[:40], "on": when.isoformat(), "wire": int(bool(WIRE.search(who + " " + text)))})
+                      time.sleep(.6)
+                  if found:
+                      n = {}
+                      for f in found:
+                          n[f["d"]] = n.get(f["d"], 0) + 1
+                      best = max(found, key=lambda f: (f["wire"], n[f["d"]], f["on"]))
+                      out[t] = dict(best, c=n[best["d"]], of=len(n))
+              log.extend(first.values())
+              log.append("announcements: %d found; asked bing %d, google %d" % (len(out), bing, goog))
+              return out
+
+
+
+
           def yahoo(mine, today):
               """The date (confirmed or only expected) and the average, lowest and highest estimate with the number of analysts."""
               get("https://fc.yahoo.com/", tries=1)
               if not len(jar):
                   get("https://finance.yahoo.com/quote/AAPL/", {"Accept": "text/html"}, tries=1)
               crumb = ""
-              for h in ("query1", "query2"):
-                  st, b = get("https://%s.finance.yahoo.com/v1/test/getcrumb" % h)
+              for h, ua in (("query1", UA), ("query2", "Mozilla/5.0"), ("query1", "Mozilla/5.0"), ("query2", "curl/8.5.0")):
+                  st, b = get("https://%s.finance.yahoo.com/v1/test/getcrumb" % h, {"User-Agent": ua}, tries=1)
                   if st == 200 and b and len(b) < 40 and b"<" not in b:
                       crumb = b.decode()
                       break
@@ -153,7 +267,8 @@ jobs:
 
           def main():
               try:
-                  sp = [m["t"] for m in json.load(open("data/analysis/_sp.json"))]
+                  idx = json.load(open("data/analysis/_sp.json"))
+                  sp = [m["t"] for m in idx]
               except Exception:
                   sp = []
               if len(sp) < 450:
@@ -174,6 +289,19 @@ jobs:
                   enough = len(got) >= (60 if k == "nasdaq" else 300)
                   # a source that does not answer keeps its last list, with the date of that list
                   doc[k], doc[k + "At"] = (got, now) if enough or not before.get(k) else (before[k], before.get(k + "At"))
+              for f, a in ((status, (doc["nasdaq"], today)),):
+                  try:
+                      f(*a)
+                  except Exception as e:
+                      log.append("status: %s %s" % (type(e).__name__, e))
+              # the ones that report soon first; the far ones only when Nasdaq does not know them
+              near = (today + timedelta(days=45)).isoformat()
+              names = {m["t"]: m.get("n") or m["t"] for m in sorted(idx, key=lambda m: doc["nasdaq"].get(m["t"], {}).get("d") or "2099") if (doc["nasdaq"].get(m["t"], {}).get("d") or "") <= near}
+              try:
+                  doc["press"] = press(names, today, before.get("press"))
+              except Exception as e:
+                  doc["press"] = before.get("press") or {}
+                  log.append("announcements: %s %s" % (type(e).__name__, e))
               os.makedirs("data", exist_ok=True)
               json.dump(doc, open(OUT, "w"), separators=(",", ":"), sort_keys=True)
               print("\n".join(log))
